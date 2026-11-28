@@ -254,5 +254,10 @@ grid heating, heater 10.9 h vs 13.6 h; both reached target 7/7 days.
 **Downgrade note:** firmware before V0.9.4 rejects a saved mode 3. Switch to Solar Priority before
 flashing older firmware.
 
+**Solar window top-up (V0.9.4f):** inside the solar window, both solar modes use the 1 °C Ready band
+instead of the 3 °C standby band (`solarWindowTopUp()`), so the tub reaches the setpoint on mild days
+instead of idling at 35–37 °C. Outside the window nothing changes. Mild-week sims: days at target
+4/7 → 7/7 (Solar Priority) and 5/7 → 7/7 (Solar only); heater time +0.7 h/week, all of it in the window.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

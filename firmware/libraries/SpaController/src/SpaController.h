@@ -789,6 +789,13 @@ bool solarWindowOpen(int minute) {
         minute >= (int)solarStart * 60 && minute < (int)solarEnd * 60 :
         minute >= (int)solarStart * 60 || minute < (int)solarEnd * 60);
 }
+// V0.9.4: inside the solar window the heat is free, so solar modes top up within the 1 C Ready
+// band instead of waiting for the 3 C standby band. Outside the window nothing changes.
+bool solarWindowTopUp() {
+    if (!solarMode()) return false;
+    int day = 0, minute = 0;
+    return spaClock(day, minute) && solarStart != solarEnd && solarWindowOpen(minute);
+}
 
 bool transientSensorFault(FaultCode c) {
     return c == FaultCode::TEMP_A_OPEN || c == FaultCode::TEMP_A_SHORT || c == FaultCode::TEMP_B_OPEN ||
@@ -932,7 +939,7 @@ void processCombinedCirculation() {
     // Demand is computed only from a validated reading; it never grants
     // heater permission. Existing heater safety state machine still gates CH1/3.
     float restartAt = config.setpointC -
-        (readyMode ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+        (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
     if (heatingAvailable && isfinite(w)) {
         if (w <= restartAt) heatPumpNeeded = true;
         if (w >= config.setpointC) heatPumpNeeded = false;
@@ -1907,7 +1914,7 @@ static void processLiveM7()
     const bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(day, minute) && solarWindowOpen(minute));
     const float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
     const float hysteresis = floorOnly ? ECONOMY_FLOOR_HYST_C :
-        (readyMode ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+        (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
     if (!permitted || !isfinite(waterC) || waterC >= target)
         spa.thermostatHeating = false;
     else if (waterC <= target - hysteresis)
@@ -2000,7 +2007,7 @@ void processHeater()
     int dayKey = 0, minuteOfDay = 0;
     bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(dayKey, minuteOfDay) && solarWindowOpen(minuteOfDay));
     float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
-    float band = floorOnly ? ECONOMY_FLOOR_HYST_C : (readyMode ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+    float band = floorOnly ? ECONOMY_FLOOR_HYST_C : (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
     if (t >= target)
         spa.thermostatHeating = false;
     else if (t <= target - band && fmax(tempA.filteredC, tempB.filteredC) < USER_MAX_SETPOINT_C)
