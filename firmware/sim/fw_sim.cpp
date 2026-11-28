@@ -54,6 +54,8 @@ struct Metrics {
   double tStart=0; double tub0=0;
   double heaterOnMark=0, heldDelta=-1;
   bool livePassed=false, liveFailed=false; double livePassT=-1;
+  // V0.9.4: overnight running (outside 11-16) and days that reached target by 16:00
+  double nightHeat=0, nightPump=0, dayMax=-99; int days=0, daysAtTarget=0; double lastMinOfDay=-1;
 };
 Plant P; Metrics M; std::mt19937 rng(7);
 double simT=0;
@@ -116,6 +118,11 @@ void invariants(double dt){
   if(P.heater&&P.flow<=0.01)M.dry+=dt; if(P.heater)M.heaterOn+=dt; if(P.heater&&P.mains&&primingActive)M.heatPriming+=dt;
   if(P.current>10.0)M.over10A+=dt; M.maxAmps=fmax(M.maxAmps,P.current);
   if(P.speed==1)M.lowOn+=dt; if(P.speed==2)M.highOn+=dt;
+  { double mod=fmod(P.startMin+simT/60.0,1440.0); bool win=mod>=11*60&&mod<16*60;
+    if(!win&&P.heater)M.nightHeat+=dt; if(!win&&P.speed>0)M.nightPump+=dt;
+    if(win)M.dayMax=fmax(M.dayMax,P.Ttub);
+    if(M.lastMinOfDay>=0&&M.lastMinOfDay<16*60&&mod>=16*60){M.days++;if(M.dayMax>=37.8)M.daysAtTarget++;M.dayMax=-99;}
+    M.lastMinOfDay=mod; }
   M.maxTub=fmax(M.maxTub,P.Ttub); M.minTub=fmin(M.minTub,P.Ttub); M.maxHeater=fmax(M.maxHeater,P.Tb);
   if(!P.mains)return;
   int fc=(int)spa.fault; if(fc>0&&fc<32&&!M.faultsSeen[fc]){M.faultsSeen[fc]=1;M.faultFirstT[fc]=simT;if(!M.firstFaultCode){M.firstFaultCode=fc;M.firstFaultT=simT;}}

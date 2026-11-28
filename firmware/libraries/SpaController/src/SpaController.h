@@ -508,6 +508,10 @@ bool postHeatRunonActive = false;
 uint32_t cleanEpoch = 0;
 int lastDayKey = -1;
 bool readyMode = false, jetsRunningPreviously = false;
+// V0.9.4: heatMode 3 = Solar only (no overnight pump or heating). An explicit wake ("ready":
+// Google Home Wake, dashboard Wake) heats to the setpoint in either solar mode until Ready ends.
+bool wakeHeat = false;
+inline bool solarMode() { return heatMode == 1 || heatMode == 3; }
 bool manualPumpRequest = false, heatPumpNeeded = false;
 bool filteredTimeValid = false;
 #if SPA_BENCH_DEMO
@@ -643,7 +647,7 @@ bool setServiceMode(bool enabled) {
 #endif
     // Stop first, even when the persistence medium has failed.
     forceShutdown();
-    readyMode = false;
+    readyMode = false; wakeHeat = false;
     jetsRunningPreviously = false; // preserve saved after-use remainder, do not create a new request
     postHeatRunonActive = false;
     sampleStartMs = 0;
@@ -848,8 +852,11 @@ void processCombinedCirculation() {
     if (now - lastRuntimePersistMs >= 15UL * 60000UL) {
         saveRuntime(); lastRuntimePersistMs = now;
     }
+    // A wake keeps Ready alive while it is still heating up, then holds for READY_TIMEOUT_MS.
+    if (wakeHeat && spa.thermostatHeating) lastInteractionMs = now;
     if (readyMode && now - lastInteractionMs >= READY_TIMEOUT_MS)
         readyMode = false;
+    if (!readyMode && wakeHeat) { wakeHeat = false; logEvent("WAKE ENDED"); }
 
     // After-use clock counts ONLY actual LOW circulation. Jets or fault pause it.
     uint32_t elapsedAfter = now - lastAfterUseTickMs;
@@ -901,14 +908,16 @@ void processCombinedCirculation() {
         solarStart != solarEnd && (solarStart < solarEnd ?
         minute >= (int)solarStart * 60 && minute < (int)solarEnd * 60 :
         minute >= (int)solarStart * 60 || minute < (int)solarEnd * 60);
-    bool heatingAvailable = heatMode == 2 || (heatMode == 1 && authorisedWindow);
+    bool heatingAvailable = heatMode == 2 || (solarMode() && (authorisedWindow || wakeHeat));
+    // Solar only: asleep outside the window - no temperature polls (pump runs) unless woken.
+    const bool asleep = heatMode == 3 && !authorisedWindow && !wakeHeat;
     // V0.9: temperature sampling. Stagnant probes are not water temperature, so a
     // reading only counts after WATER_SETTLE_MS of circulation (either speed).
     // Polls run in every heating mode so displays and the economy floor stay current;
     // when heating is available and no fresh reading exists, poll immediately.
     bool fresh = readingFresh(now);
     bool pumpIdle = spa.actualPump == PumpMode::OFF && spa.requestedPump == PumpMode::OFF;
-    bool pollDue = !fresh && (now - (circulatingWaterValid ? lastCirculatingWaterMs : v09BootMs) >= SAMPLE_INTERVAL_MS);
+    bool pollDue = !asleep && !fresh && (now - (circulatingWaterValid ? lastCirculatingWaterMs : v09BootMs) >= SAMPLE_INTERVAL_MS);
     bool demandPoll = heatingAvailable && !fresh && (!lastSampleMs || now - lastSampleMs >= SAMPLE_INTERVAL_MS);
     if (pumpIdle && (pollDue || demandPoll) && (!lastSampleMs || now - lastSampleMs >= SAMPLE_RUN_MS)) {
         sampleStartMs = now ? now : 1;
@@ -932,10 +941,10 @@ void processCombinedCirculation() {
 
     // V0.9: solar mode keeps at least ECONOMY_FLOOR_C outside the window.
     float floorTarget = fmin(ECONOMY_FLOOR_C, config.setpointC);
-    if (heatMode == 1 && !authorisedWindow && isfinite(w)) {
+    if (heatMode == 1 && !authorisedWindow && !wakeHeat && isfinite(w)) {
         if (w <= floorTarget - ECONOMY_FLOOR_HYST_C) floorHeatNeeded = true;
         if (w >= floorTarget) floorHeatNeeded = false;
-    } else if (heatMode != 1 || authorisedWindow) floorHeatNeeded = false;
+    } else if (heatMode != 1 || authorisedWindow || wakeHeat) floorHeatNeeded = false;
 
     // Preferred windows 11-13 and 15-16; use 13-15 when required to
     // meet target. Never extend past the permitted window automatically.
@@ -1895,7 +1904,7 @@ static void processLiveM7()
     }
     const float waterC = spa.waterTemperature;
     int day = 0, minute = 0;
-    const bool floorOnly = heatMode == 1 && !(spaClock(day, minute) && solarWindowOpen(minute));
+    const bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(day, minute) && solarWindowOpen(minute));
     const float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
     const float hysteresis = floorOnly ? ECONOMY_FLOOR_HYST_C :
         (readyMode ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
@@ -1989,7 +1998,7 @@ void processHeater()
 
     // V0.9: outside the solar window the economy floor is the target.
     int dayKey = 0, minuteOfDay = 0;
-    bool floorOnly = heatMode == 1 && !(spaClock(dayKey, minuteOfDay) && solarWindowOpen(minuteOfDay));
+    bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(dayKey, minuteOfDay) && solarWindowOpen(minuteOfDay));
     float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
     float band = floorOnly ? ECONOMY_FLOOR_HYST_C : (readyMode ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
     if (t >= target)
@@ -2157,10 +2166,12 @@ uint32_t lastWifiAttempt = 0;
 bool schedulePermitsHeating() {
     if (heatMode == 0) return false;
     if (heatMode == 2) return true;
+    if (wakeHeat) return true;   // V0.9.4: explicit wake ("wake" command only)
     int day, minute;
+    const bool window = spaClock(day, minute) && solarStart != solarEnd && solarWindowOpen(minute);
+    if (heatMode == 3) return window;   // Solar only: no floor overnight
     // V0.9: outside the window (or with no valid time) only the economy floor may heat.
-    if (!spaClock(day, minute) || solarStart == solarEnd) return floorHeatNeeded;
-    return solarWindowOpen(minute) || floorHeatNeeded;
+    return window || floorHeatNeeded;
 }
 // V0.9.4: what the heater is aiming for right now, for the dashboard. Mirrors the thermostat:
 // Solar Priority holds the economy floor outside the window (or with no valid clock).
@@ -2168,9 +2179,11 @@ struct HeatAim { float targetC; const char *reason; int untilHour; };
 HeatAim currentHeatAim() {
     if (heatMode == 0) return {NAN, "off", -1};
     if (heatMode == 2) return {config.setpointC, "manual", -1};
+    if (wakeHeat) return {config.setpointC, "wake", -1};
     int day = 0, minute = 0;
     const bool clock = spaClock(day, minute);
     if (clock && solarStart != solarEnd && solarWindowOpen(minute)) return {config.setpointC, "window", (int)solarEnd};
+    if (heatMode == 3) return {NAN, "sleep", clock && solarStart != solarEnd ? (int)solarStart : -1};
     return {fminf(ECONOMY_FLOOR_C, config.setpointC), clock ? "economy" : "economy_no_clock",
             clock && solarStart != solarEnd ? (int)solarStart : -1};
 }
@@ -2322,6 +2335,7 @@ String executeCommand(String line) {
         if (value == "off") heatMode = 0;
         else if (value == "solar") heatMode = 1;
         else if (value == "manual") heatMode = 2;
+        else if (value == "solaronly") heatMode = 3;
         else return "ERROR invalid heatmode";
         if (heatMode == 0) allHeaterOutputsOff();
         if (!persistConfiguration()) return "ERROR: settings not saved; outputs stopped";
@@ -2367,7 +2381,9 @@ String executeCommand(String line) {
     else if (cmd == "overtemp") {demoTempA=demoTempB=44;}
 #endif
     else if (cmd == "ready") noteInteraction();
-    else if (cmd == "standby") readyMode = false;
+    else if (cmd == "wake") {   // V0.9.4: Ready plus heat to the setpoint now, in either solar mode
+        noteInteraction(); if (!wakeHeat) { wakeHeat = true; logEvent("WAKE: heating to setpoint"); } }
+    else if (cmd == "standby") { readyMode = false; wakeHeat = false; }
     else if (cmd == "afteruse") {noteInteraction(); afterUseRemainingMs = AFTER_USE_SEC * 1000UL; saveRuntime();}
     else if (cmd == "filtercleaned" && value == "confirm") {
         sinceCleanLowSec = 0;
@@ -2397,7 +2413,7 @@ String executeCommand(String line) {
     else if (cmd == "events") return eventsText();
     else if (cmd == "status") { printStatus(); return statusJSON(); }
     else if (cmd == "wifi") return wifiText();
-    else if (cmd == "help") return "low high off wifi alloff service on|off confirm heat setpoint N light [on|off] lightprog N primeend heatmode off|solar|manual window 11-16 ready standby afteruse filterstatus filtercleaned resetfault status events (demo: prime tempA N tempB N diff normal overtemp sensorafail sensorbfail highlimit)";
+    else if (cmd == "help") return "low high off wifi alloff service on|off confirm heat setpoint N light [on|off] lightprog N primeend heatmode off|solar|solaronly|manual window 11-16 ready wake standby afteruse filterstatus filtercleaned resetfault status events (demo: prime tempA N tempB N diff normal overtemp sensorafail sensorbfail highlimit)";
     else return "ERROR unknown command";
     if (!storageHealthy) return "ERROR: settings storage failure; outputs stopped";
     return "OK";

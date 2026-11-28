@@ -89,7 +89,7 @@ static topside::State topsideState(){
     // Display only. The main controller decides heater permission.
     s.heatInhibited=!LIVE_M7_PROFILE_FITTED||heaterRestartHold;
     auto f=liveFaultInfo(spa.fault);topside::copy(s.faultId,sizeof(s.faultId),f.id);topside::copy(s.description,sizeof(s.description),f.title);
-    topside::copy(s.mode,sizeof(s.mode),heatMode==1?"Solar Priority":heatMode==2?"Manual request":"Heating OFF");
+    topside::copy(s.mode,sizeof(s.mode),heatMode==1?"Solar Priority":heatMode==2?"Manual":heatMode==3?"Solar only":"Heating OFF");
     if(uint32_t(millis()-topsideFeedbackAt)<3000)topside::copy(s.feedback,sizeof(s.feedback),topsideFeedback);
     s.restartHold=heaterRestartHold;
     if(topsideRecovery.holding!=topside::Recovery::None)

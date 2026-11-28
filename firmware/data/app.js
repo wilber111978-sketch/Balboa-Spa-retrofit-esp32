@@ -83,6 +83,7 @@ document.addEventListener('click',event=>{
   else if(action==='light-program')command('light',{on:true,program:Number(control.dataset.value)});
   else if(action==='download-probe-log')downloadProbeLog();
   else if(action==='mode')command('mode',{heating:control.dataset.value});
+  else if(action==='wake')command('wake',{on:control.dataset.value==='on'});
   else if(action==='filter'){vm.filter=control.dataset.value;render();}
   else if(action==='event')openDialog('Event detail',faultDetail(vm.events[Number(control.dataset.index)]));
   else if(action==='confirm-service')openDialog(vm.state.mode.service?'Exit Service Mode?':live?'Stop all controller outputs?':'Stop all simulated outputs?',`<p>${vm.state.mode.service?'Automatic controller operation may resume after exit.':live?'Persistent controller Service Mode stops output commands and suspends schedules.':'Service Mode persists in this browser until explicitly exited. All simulated outputs stop and schedules are suspended.'}</p><p class="muted">${live?'This is a real controller request, not electrical isolation.':'This demo does not control hardware or provide electrical isolation.'}</p>`,()=>command('service-mode',{enabled:!vm.state.mode.service,confirm:true}));

@@ -9,3 +9,4 @@
 .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #ffffff55; flex-shrink: 0; }
 
 .aim { margin: .25rem 0 0; color: #f3c27a; font-size: .95rem; }
+.wake { margin: .6rem 0 0; background: #3a3220; border-color: #806644; color: #ffd9a0; }

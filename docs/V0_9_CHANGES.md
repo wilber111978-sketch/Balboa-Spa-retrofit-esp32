@@ -241,5 +241,18 @@ sync `timestamp` stays null and the dashboard shows "1h 2m after start-up · clo
 made-up date). `/api/state` adds `controller.clock`, shown as *Clock* in Diagnostics. Events are
 still kept in RAM (last 8) and are cleared by a restart.
 
+**Solar only mode and Wake (V0.9.4e):** heatMode 3 / `SOLAR_ONLY` heats and filters only inside the
+solar window. Outside it there is no economy floor and no temperature-poll pump runs, so the pump and
+heater stay off overnight. Freeze protection (pump LOW below 5 °C) and the short heater run-on still
+apply. A new `wake` command (dashboard *Wake up* button, `POST /api/wake {"on":true}`, Google Home
+*Wake* switch) means Ready plus heat to the setpoint now, in either solar mode. It stays active while
+heating up, then for READY_TIMEOUT_MS (2 h) after the last interaction. The legacy `ready` command is
+unchanged. `heater.aim` adds `sleep` and `wake`; `heater.wake` reports the flag.
+Week simulations (Y01–Y05), Solar only vs Solar Priority: mild week, 0 vs 0 kWh overnight grid
+heating, pump overnight 4 min vs 4.6 h, heater 3.8 h vs 5.6 h. Winter week, 0 vs 4.9 kWh overnight
+grid heating, heater 10.9 h vs 13.6 h; both reached target 7/7 days.
+**Downgrade note:** firmware before V0.9.4 rejects a saved mode 3. Switch to Solar Priority before
+flashing older firmware.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

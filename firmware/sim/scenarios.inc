@@ -6,6 +6,7 @@ static bool cleanInv(){ return !M.lowHigh && !M.heatNoLow && !M.heatHigh && !M.c
 static std::string inv(){ return F("inv lowHigh=%ld heatNoLow=%ld heatHigh=%ld chatter=%ld uvNoPump=%.1fs heatPriming=%.1fs", M.lowHigh, M.heatNoLow, M.heatHigh, M.chatter, M.uvNoPump, M.heatPriming); }
 static void heatManual(double sp){ cmd("heatmode manual"); cmd(F("setpoint %.1f", sp).c_str()); cmd("ready"); }
 static void heatSolar(double sp){ cmd("heatmode solar"); cmd("window 11-16"); cmd(F("setpoint %.1f", sp).c_str()); }
+static void heatSolarOnly(double sp){ cmd("heatmode solaronly"); cmd("window 11-16"); cmd(F("setpoint %.1f", sp).c_str()); }
 static void endPriming(){ cmd("primeend"); }
 
 void defineScenarios(){
@@ -22,6 +23,25 @@ void defineScenarios(){
   {AT(1, heatSolar(38))},
   []{bool ok=cleanInv()&&!M.firstFaultCode&&M.minTub>=33.5;
      return expect(ok, F("tub min %.2f max %.2f final %.2f; floor used=%d; heater %.1fh; %s", M.minTub, M.maxTub, P.Ttub, M.floorSeen, M.heaterOn/3600, inv().c_str()));}});
+ // V0.9.4 Solar only: no pump/heater outside 11-16 unless woken; compare with N02/N03 (Solar Priority).
+ S.push_back({"Y01-solar-only-week-mild", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
+  {AT(1, heatSolarOnly(38))},
+  []{bool ok=cleanInv()&&!M.firstFaultCode&&M.nightHeat==0&&M.nightPump<=600&&M.daysAtTarget>=M.days-2;   // <=10 min/wk: heater run-on after 16:00
+     return expect(ok, F("night heater %.0fs pump %.0fs; tub min %.2f max %.2f; reached 38 on %d/%d days; heater %.1fh; LOW %.1fh; %s", M.nightHeat, M.nightPump, M.minTub, M.maxTub, M.daysAtTarget, M.days, M.heaterOn/3600, M.lowOn/3600, inv().c_str()));}});
+ S.push_back({"Y02-solar-only-week-winter", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=16;P.nightAmb=4;P.sunPeak=150;P.startMin=0;},
+  {AT(1, heatSolarOnly(38))},
+  []{bool ok=cleanInv()&&!M.firstFaultCode&&M.nightHeat==0&&M.nightPump<=600&&M.minTub>4;
+     return expect(ok, F("night heater %.0fs pump %.0fs; tub min %.2f max %.2f; reached 38 on %d/%d days; heater %.1fh; %s", M.nightHeat, M.nightPump, M.minTub, M.maxTub, M.daysAtTarget, M.days, M.heaterOn/3600, inv().c_str()));}});
+ S.push_back({"Y03-solar-only-wake-at-night", 24*H_, 0.2, []{P.Ttub=32;P.ambient=16;P.startMin=19*60;},
+  {AT(1, heatSolarOnly(38)), AT(30*MIN_, cmd("wake"))},
+  []{bool ok=cleanInv()&&!M.firstFaultCode&&M.maxTub>=37.8&&M.nightHeat>0&&!wakeHeat;
+     return expect(ok, F("woken 19:30 from 32: max %.2f; night heater %.1fh; wake ended=%d; %s", M.maxTub, M.nightHeat/3600, !wakeHeat, inv().c_str()));}});
+ S.push_back({"Y04-solar-priority-week-mild-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
+  {AT(1, heatSolar(38))},
+  []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});
+ S.push_back({"Y05-solar-priority-week-winter-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=16;P.nightAmb=4;P.sunPeak=150;P.startMin=0;},
+  {AT(1, heatSolar(38))},
+  []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});
  S.push_back({"N04-hot-3-days", 3*24*H_, 0.2, []{P.Ttub=38;P.profile=true;P.dayAmb=38;P.nightAmb=26;P.sunPeak=600;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{bool ok=cleanInv()&&!seen(FaultCode::OVERTEMP)&&M.waterHotSeen&&M.heaterOn==0;

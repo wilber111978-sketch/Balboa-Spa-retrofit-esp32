@@ -7,7 +7,7 @@
 //                        dashboard. V0.9.4: the 2-wire lamp has 7 fixed programs, so a requested colour
 //                        selects the nearest program (LIGHT_COLOURS) and the wheel snaps to it.
 //                        Brightness is not adjustable; level changes are ignored.
-//   * Spa wake up      - Matter On/Off Plug   -> "ready" (on) / leave Ready (off)
+//   * Spa wake up      - Matter On/Off Plug   -> "wake" (on: Ready + heat to setpoint now) / leave (off)
 // No setpoint, jets, heater, Service Mode, fault reset, restart-hold or firmware control.
 //
 // Matter callbacks run on the Matter task. They only record the request; spaMatter::loop()
@@ -116,9 +116,9 @@ inline void loop() {
         pendingProgram = 0;
     }
     r = wakeRequest.exchange(-1);
-    if (r == 1) apply("ready", false);
+    if (r == 1) apply("wake", false);   // V0.9.4: Google Wake heats now in solar modes
     else if (r == 0 && readyMode) {
-        readyMode = false;   // leave Ready: normal 3 C standby band / schedule
+        readyMode = false; wakeHeat = false;   // leave Ready/wake: back to schedule
         liveRecord("MATTER_REQUEST", "wake off -> OK: Ready ended");
     }
     publish();   // also returns a refused request to the real state

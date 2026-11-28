@@ -144,6 +144,12 @@
     "output": "PASS 0 timestamps\n"
   },
   {
+    "build": "Main",
+    "case": "solar-only",
+    "passed": true,
+    "output": "PASS 0 solar-only\n"
+  },
+  {
     "build": "Demo",
     "case": "state",
     "passed": true,
@@ -286,6 +292,12 @@
     "case": "timestamps",
     "passed": true,
     "output": "PASS 1 timestamps\n"
+  },
+  {
+    "build": "Demo",
+    "case": "solar-only",
+    "passed": true,
+    "output": "PASS 1 solar-only\n"
   },
   {
     "build": "Main+Matter",

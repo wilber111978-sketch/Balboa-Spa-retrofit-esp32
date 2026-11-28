@@ -54,7 +54,7 @@ bool configValuesValid(const SpaConfig &c, uint32_t mode, uint32_t start, uint32
         isfinite(c.sensorABeta) && c.sensorABeta >= 1000 && c.sensorABeta <= 6000 &&
         isfinite(c.sensorBBeta) && c.sensorBBeta >= 1000 && c.sensorBBeta <= 6000 &&
         isfinite(c.sensorAOffset) && fabs(c.sensorAOffset) <= 5 &&
-        isfinite(c.sensorBOffset) && fabs(c.sensorBOffset) <= 5 && mode <= 2 && start <= 23 && end <= 23;
+        isfinite(c.sensorBOffset) && fabs(c.sensorBOffset) <= 5 && mode <= 3 && start <= 23 && end <= 23;
 }
 bool persistConfiguration() {
     if (!storageHealthy || !configValuesValid(config, heatMode, solarStart, solarEnd)) { storageFailure(); return false; }
