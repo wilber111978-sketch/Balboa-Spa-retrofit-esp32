@@ -27,7 +27,8 @@ int main(int argc,char **argv){std::string test=argc>1?argv[1]:"state";setup();
  else if(test=="timestamps"){fakeClockValid=false;liveRecord("TEST_EVENT","Before clock");auto h=responseJSON(liveHTTP("/api/faults"));require(h[0]["timestamp"].isNull()&&h[0]["uptime_ms"].is<uint32_t>(),"no clock: uptime only, never a fake date");require(responseJSON(liveHTTP("/api/state"))["controller"]["clock"].isNull(),"state clock null until synced");
   fakeClockValid=true;h=responseJSON(liveHTTP("/api/faults"));std::string ts=h[0]["timestamp"].as<std::string>();require(ts.size()==20&&ts[4]=='-'&&ts[10]=='T'&&ts[19]=='Z',"clock set: ISO UTC timestamp back-filled for earlier events");
   time_t parsed;{struct tm u={};strptime(ts.c_str(),"%Y-%m-%dT%H:%M:%SZ",&u);parsed=timegm(&u);}require(llabs((long long)(time(nullptr)-(time_t)((fakeMs-h[0]["uptime_ms"].as<uint32_t>())/1000)-parsed))<=2,"timestamp = now minus age");
-  require(!responseJSON(liveHTTP("/api/state"))["controller"]["clock"].isNull(),"state shows controller clock");}
+  require(!responseJSON(liveHTTP("/api/state"))["controller"]["clock"].isNull(),"state shows controller clock");
+  for(int i=0;i<5;i++){fakeMs+=777;auto again=responseJSON(liveHTTP("/api/faults"));require(again[0]["timestamp"].as<std::string>()==ts,"logged time stays fixed across refreshes");}}
  else if(test=="solar-only"){config.setpointC=38;fakeClockValid=true;fakeMinute=6*60;
   expectCode(liveHTTP("/api/mode","{\"heating\":\"SOLAR_ONLY\"}",true,true),200);require(heatMode==3,"Solar only applied");auto d=responseJSON(liveHTTP("/api/state"));
   require(d["mode"]["heating"]=="SOLAR_ONLY"&&d["heater"]["aim"]=="sleep"&&d["heater"]["aim_c"].isNull()&&d["heater"]["aim_until"]=="11:00"&&!d["heater"]["wake"].as<bool>(),"6am Solar only: asleep until 11:00");

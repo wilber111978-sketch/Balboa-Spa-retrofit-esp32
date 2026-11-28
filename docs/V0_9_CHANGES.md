@@ -238,7 +238,7 @@ when the controller advertises it. The state value for heatMode 2 is now `MANUAL
 set by NTP (Sydney time zone) `/api/faults` gives every event from this boot an ISO UTC `timestamp`,
 worked back from its uptime, so events logged before the sync get real times too. Before the first
 sync `timestamp` stays null and the dashboard shows "1h 2m after start-up · clock not set yet" (never a
-made-up date). `/api/state` adds `controller.clock`, shown as *Clock* in Diagnostics. Events are
+made-up date). `/api/state` adds `controller.clock`, shown as *Clock* in Diagnostics. The boot time is fixed at the first valid clock reading (`liveBootEpochMs`), so logged times never move between refreshes. Events are
 still kept in RAM (last 8) and are cleared by a restart.
 
 **Solar only mode and Wake (V0.9.4e):** heatMode 3 / `SOLAR_ONLY` heats and filters only inside the

@@ -1,4 +1,5 @@
 #pragma once
+#include <sys/time.h>   // gettimeofday: fixed boot time for event timestamps (V0.9.4)
 #ifndef SPA_LIVE_VERSION
 #define SPA_LIVE_VERSION "0.9.2-live"
 #endif
@@ -56,9 +57,13 @@ bool liveInputsSafe(){return configurationValid&&storageHealthy&&(SPA_BENCH_DEMO
 // V0.9.4: wall-clock time for events. Events keep uptime; once the clock is set (NTP) every event
 // from this boot gets a real UTC timestamp worked back from its uptime. null before the first sync.
 bool liveClockValid(){struct tm t;return getLocalTime(&t,0);}
+// The boot time is fixed once, at the first valid clock reading, so a logged event keeps the same
+// time on every refresh (recomputing "now minus age" jittered by a second).
+int64_t liveBootEpochMs=0;
 template<class T> void liveTimestamp(T dest,uint32_t atMs){
     if(!liveClockValid()){dest=nullptr;return;}
-    time_t when=time(nullptr)-(time_t)((millis()-atMs)/1000UL);struct tm u;gmtime_r(&when,&u);
+    if(!liveBootEpochMs){struct timeval tv;gettimeofday(&tv,nullptr);liveBootEpochMs=(int64_t)tv.tv_sec*1000+tv.tv_usec/1000-(int64_t)millis();}
+    time_t when=(time_t)((liveBootEpochMs+(int64_t)atMs)/1000);struct tm u;gmtime_r(&when,&u);
     char iso[24];strftime(iso,sizeof iso,"%Y-%m-%dT%H:%M:%SZ",&u);dest=(char*)iso;   // char* is copied
 }
 struct LiveEvent { uint32_t at=0; FaultCode fault=FaultCode::NONE; std::string id,title; float a=NAN,b=NAN,delta=NAN,target=NAN; PumpMode pump=PumpMode::OFF;bool heater=false,uv=false; };
