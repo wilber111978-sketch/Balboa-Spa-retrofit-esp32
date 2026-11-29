@@ -46,7 +46,7 @@ Backlight: GPIO15 cannot supply LED current. Use a correctly rated external tran
 
 Buttons are 12 mm ring-lit momentary switches: the two NO pins are the switch (GPIO and GND), + and − are the LED. Check the LED draw at 3.3 V on the bench (expect 10–20 mA each); if higher, move the LEDs to their own supply with series resistors. If the cable is longer than about 1–2 m, consider lowering the SPI clock and adding 47–100 Ω series resistors on SCL/SDA at the ESP32 end.
 
-Firmware settings in `TopsideConfig.h`: `SPA_TOPSIDE_ROTATION 3` (display mounted turned 270°; use 1 if the picture is the wrong way), `SPA_TOPSIDE_SCREEN_TIMEOUT_MS` 1 hour (display and backlight off after 1 hour without a press; the waking press only wakes the screen; Fault/Service keep it lit; 0 disables).
+Firmware settings in `TopsideConfig.h`: `SPA_TOPSIDE_ROTATION 1` (set on the fitted panel, 29 Nov 2026; 3 was upside down), `SPA_TOPSIDE_SCREEN_TIMEOUT_MS` 1 hour (display and backlight off after 1 hour without a press; the waking press only wakes the screen; Fault/Service keep it lit; 0 disables).
 
 Buttons use internal INPUT_PULLUP and active LOW. Add suitable external3.3V pull-ups, protection/conditioning and shielding for a wet-environment cable after noise testing. The switch contact circuit is separate from any illuminated button's LED terminals. Never connect12/24V LED wiring to GPIO; use an appropriately protected separate LED circuit. No5V/24V signals may reach S3 GPIOs. Confirm waterproof rating and mounting/sealing of the complete assembly independently of the switch advertisement.
 

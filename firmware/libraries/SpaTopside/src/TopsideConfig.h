@@ -14,7 +14,7 @@ static constexpr unsigned PreviewMs=5000,RefreshMs=200;
 // Display rotation in 90-degree steps, to suit how the screen is mounted:
 // 0 = header pins at the top, 1 = 90 deg clockwise, 2 = 180 deg, 3 = 270 deg.
 #ifndef SPA_TOPSIDE_ROTATION
-#define SPA_TOPSIDE_ROTATION 3  // topside panel is mounted turned 270 deg
+#define SPA_TOPSIDE_ROTATION 1  // fitted panel (29 Nov 2026): 3 showed upside down, so turned 180 deg
 #endif
 #ifndef SPA_TOPSIDE_HARDWARE
 #define SPA_TOPSIDE_HARDWARE (!SPA_BENCH_DEMO)

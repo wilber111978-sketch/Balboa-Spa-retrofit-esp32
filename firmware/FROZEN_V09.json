@@ -10,7 +10,7 @@
     "libraries/SpaLiveApi/src/SpaLiveApi.h": "682630423c36762623faa702f6d76d816ecade3166c1270f9d4aca4ffa6bbe05",
     "libraries/SpaLiveApi/src/WebAssets.h": "0c5dcde60301b2ef848eeee3dbd5bb757e5021f2c86ee7ce5be190d64bce157f",
     "libraries/SpaTopside/src/SpaTopside.h": "27b599f60ad0cf34dc45de20ae7ce4643f5daceb43dc952533e1017d050fa244",
-    "libraries/SpaTopside/src/TopsideConfig.h": "42b9ca0ea09d491eb0835c9bc15144c4d5a6d1feae34c78cb41af4c5f76d7f8d",
+    "libraries/SpaTopside/src/TopsideConfig.h": "5b02096a2ff8451c535193ebe3d8f2d56cae4e7b8e4c78d5b5f2da8ec7f70340",
     "libraries/SpaTopside/src/TopsideDisplay.h": "a2e1674fd2704c9ad0bd1eb7d24bc4959a48c7d1226c156cdb426400396a4725",
     "libraries/SpaTopside/src/TopsideModel.h": "eb16b04370a3e1d113725c0e203aafe833051b9d13a52c3ed077da717aa24050",
     "libraries/SpaController/library.properties": "906ab2790b3dade6526ecbb94c07eaabe91a3b9371056ab6c239f36df4bf9fce",
