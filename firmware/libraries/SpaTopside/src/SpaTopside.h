@@ -11,15 +11,35 @@ static topside::Screensaver topsideScreensaver;
 static topside::RecoveryInput topsideRecovery;
 static char topsideFeedback[40]={};static uint32_t topsideFeedbackAt=0;
 static void topsideMessage(const char*text){topside::copy(topsideFeedback,sizeof(topsideFeedback),text);topsideFeedbackAt=millis();}
+static uint8_t topsideLightPending=0;   // colour chosen with taps, waiting for the lamp (0 = none)
+static void topsideLightService(){
+    if(!topsideLightPending)return;
+    if(!lightOn||serviceMode||spa.fault!=FaultCode::NONE){topsideLightPending=0;return;}
+    if(lightQueueLen||inputLocked(false))return;   // lamp still stepping / 2 s lockout: keep waiting
+    const uint8_t p=topsideLightPending;topsideLightPending=0;
+    if(p!=lightProgram){String r=executeCommand("lightprog "+String(p));
+        if(r.startsWith("OK")){std::string rec=std::string("light colour ")+lightColourName(p);liveRecord("TOPSIDE_REQUEST",rec.c_str());}}
+}
 static bool topsideCommand(topside::Event e){
     using topside::Key;using topside::Gesture;
     if(e.key==Key::None)return false;
     topsideModel.noteInteraction(millis());
-    // V0.9: long Light steps colour while the light is ON; otherwise opens information.
+    // V0.9.4: Light works like the OEM panel. Tap: on, then each tap = next colour. Hold: off
+    // (hold while off still opens information). Colour taps are queued through the lamp's 2 s
+    // input lockout and its stepping instead of being refused; topsideLightService applies them.
+    const bool lightUsable=!serviceMode&&spa.fault==FaultCode::NONE&&storageHealthy;
     if(e.key==Key::Light&&e.gesture==Gesture::Long){
-        if(!lightOn||serviceMode||spa.fault!=FaultCode::NONE){topsideModel.information(millis());return true;}
-        String r=executeCommand("lightprog "+String(lightProgram%LIGHT_PROGRAM_COUNT+1));
-        topsideMessage(r.startsWith("OK")?(String("Light: ")+lightColourName(lightProgram)).c_str():"Rejected: wait 2 s");return r.startsWith("OK");
+        if(!lightOn||!lightUsable){topsideModel.information(millis());return true;}
+        topsideLightPending=0;String r=executeCommand("light off");
+        const bool ok=r.startsWith("OK");topsideMessage(ok?"Light off":"Rejected: controller");
+        if(ok)liveRecord("TOPSIDE_REQUEST","light off");
+        return ok;
+    }
+    if(e.key==Key::Light&&e.gesture==Gesture::Short&&lightOn&&lightUsable){
+        uint8_t base=topsideLightPending?topsideLightPending:lightProgram;
+        topsideLightPending=base%LIGHT_PROGRAM_COUNT+1;
+        topsideMessage((String("Light: ")+lightColourName(topsideLightPending)).c_str());
+        topsideLightService();return true;
     }
     // V0.9: Temp +/- during priming ends priming (as on the OEM panel).
     if((e.key==Key::Up||e.key==Key::Down)&&primingActive){executeCommand("primeend");topsideMessage("Priming ended");return true;}
@@ -62,6 +82,7 @@ static void topsideRecover(topside::Recovery r){
     std::string rec=std::string(topside::recoveryName(r))+": "+msg;liveRecord("TOPSIDE_RECOVERY",rec.c_str());
 }
 inline void topsideInputs(uint32_t now,uint8_t pressed){
+    topsideLightService();
     // A press while the screen is dark only wakes it: the button handler never sees it.
     // Fault/Service keep the screen lit.
     bool wakeOnly=topsideScreensaver.input(now,pressed,serviceMode||spa.fault!=FaultCode::NONE);

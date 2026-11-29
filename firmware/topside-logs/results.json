@@ -1,6 +1,18 @@
 [
   {
     "build": "Main",
+    "case": "v09-light-rapid-taps",
+    "passed": true,
+    "output": "PASS v09-light-rapid-taps\n"
+  },
+  {
+    "build": "Main",
+    "case": "v09-light-service",
+    "passed": true,
+    "output": "PASS v09-light-service\n"
+  },
+  {
+    "build": "Main",
     "case": "startup",
     "passed": true,
     "output": "PASS startup\n"
@@ -202,6 +214,18 @@
     "case": "rec-no-bump",
     "passed": true,
     "output": "PASS rec-no-bump\n"
+  },
+  {
+    "build": "Demo",
+    "case": "v09-light-rapid-taps",
+    "passed": true,
+    "output": "PASS v09-light-rapid-taps\n"
+  },
+  {
+    "build": "Demo",
+    "case": "v09-light-service",
+    "passed": true,
+    "output": "PASS v09-light-service\n"
   },
   {
     "build": "Demo",

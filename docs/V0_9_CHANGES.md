@@ -259,5 +259,12 @@ instead of the 3 °C standby band (`solarWindowTopUp()`), so the tub reaches the
 instead of idling at 35–37 °C. Outside the window nothing changes. Mild-week sims: days at target
 4/7 → 7/7 (Solar Priority) and 5/7 → 7/7 (Solar only); heater time +0.7 h/week, all of it in the window.
 
+**Topside Light button (V0.9.4g):** found on the first fitted panel: taps only toggled the lamp, and
+quick presses hit the 2 s input lockout. It now works like the OEM panel. Tap when off: on. Tap when on:
+next colour, named on screen at once. Hold (800 ms) when on: off. Hold when off: information screen.
+Colour taps are queued (`topsideLightPending`) and applied once the lamp has finished stepping and the
+2 s lockout has passed, so rapid taps are never refused. Service, faults and settings lockout drop a
+queued colour.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

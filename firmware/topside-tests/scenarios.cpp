@@ -9,6 +9,8 @@ void inject(uint8_t mask){topsideInputs(millis(),mask);}
 void tick(uint32_t delta,uint8_t mask){fakeMs+=delta;inject(mask);}
 void shortPress(uint8_t mask){tick(300,mask);tick(40,mask);tick(40,0);tick(40,0);}
 void hold(uint8_t mask,uint32_t ms){for(uint32_t t=0;t<ms;t+=50){tick(50,mask);healthy();}}
+// Controller and topside both running, as on the device (topside polls every loop).
+void idle(uint32_t ms){for(uint32_t t=0;t<ms;t+=50){run(50);inject(0);}}
 void release(){for(int i=0;i<6;i++){tick(50,0);healthy();}}
 struct MockCanvas {
  int x=0,y=0,size=1,writes=0;bool connected=true;unsigned delayMs=0;
@@ -42,7 +44,18 @@ int main(int argc,char**argv){
   }else if(test=="v09-priming-end"){
    primingActive=true;primingUntilMs=millis()+PRIMING_MS;auto t=config.setpointC;require(command(Key::Up),"Up during priming");require(!primingActive&&config.setpointC==t,"Up ends priming, setpoint unchanged");
   }else if(test=="v09-light-colour"){
-   require(command(Key::Light),"light on");run(12000);auto p=lightProgram;require(command(Key::Light,Gesture::Long),"long Light while on");require(lightProgram==p%LIGHT_PROGRAM_COUNT+1,"next colour");require(std::string(topsideFeedback)==std::string("Light: ")+lightColourName(lightProgram),"V0.9.4: names the colour");require(topsideModel.view(topsideState(),millis()).screen!=Screen::Info,"no info screen while light on");
+   require(command(Key::Light),"tap: light on");idle(12000);auto p=lightProgram;
+   require(command(Key::Light),"tap while on = next colour");require(std::string(topsideFeedback)==std::string("Light: ")+lightColourName(p%LIGHT_PROGRAM_COUNT+1),"names the colour at once");
+   idle(8000);require(lightOn&&lightProgram==p%LIGHT_PROGRAM_COUNT+1,"colour applied, light stays on");
+   require(command(Key::Light,Gesture::Long),"hold while on");require(!lightOn&&std::string(topsideFeedback)=="Light off","hold = off");require(topsideModel.view(topsideState(),millis()).screen!=Screen::Info,"no info screen when turning off");
+  }else if(test=="v09-light-rapid-taps"){
+   require(command(Key::Light),"tap: light on");idle(500);auto p=lightProgram;
+   for(int i=0;i<3;i++)require(command(Key::Light),"quick taps during the 2 s lockout are accepted, not refused");
+   uint8_t want=(p+2)%LIGHT_PROGRAM_COUNT+1;require(std::string(topsideFeedback)==std::string("Light: ")+lightColourName(want),"screen shows the colour you tapped to");
+   idle(30000);require(lightOn&&lightProgram==want,"lamp ends on that colour");
+   for(int i=0;i<2;i++){command(Key::Light);idle(200);}idle(30000);require(lightProgram==(want+1)%LIGHT_PROGRAM_COUNT+1,"taps while the lamp is still stepping are queued too");
+  }else if(test=="v09-light-service"){
+   require(command(Key::Light),"light on");idle(500);command(Key::Light);executeCommand("service on");idle(30000);require(topsideLightPending==0,"Service drops a queued colour");
   }else if(test=="v09-reading-age"){
    circulatingWaterValid=true;lastCirculatingWaterC=37.2f;lastCirculatingWaterMs=millis();fakeMs+=6*60000;healthy();auto v=topsideModel.view(topsideState(),millis());require(strstr(v.large,"37.2")&&strstr(v.lines[1],"Updated 6 min ago"),"age shown after 5 min");
   }else if(test=="v09-no-reading"){
