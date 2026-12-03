@@ -52,6 +52,8 @@ int main(int argc,char **argv){std::string test=argc>1?argv[1]:"state";setup();
   {for(auto&ev:liveEvents)ev.id="";}boot(ESP_RST_TASK_WDT,30);spa.fault=FaultCode::NONE;serviceMode=false;settle(70000);require(heaterRestartHold&&held(),"watchdog restart: holds");
   {for(auto&ev:liveEvents)ev.id="";}autoResumeStreak=2;boot(ESP_RST_POWERON,30);settle(70000);require(heaterRestartHold&&held(),"third resume without a clean day: holds");
   autoResumeStreak=1;boot(ESP_RST_SW,30);primingActive=true;primingUntilMs=millis()+PRIMING_MS;settle(70000);require(heaterRestartHold,"never during priming");primingActive=false;settle(1000);require(!heaterRestartHold&&autoResumeStreak==2,"deliberate restart resumes after checks");
+  autoResumeStreak=0;boot(ESP_RST_SW,30);serviceMode=true;settle(120000);require(heaterRestartHold&&!autoResumeDecided,"after an upload (Service Mode on): waits, does not give up");
+  serviceMode=false;settle(1000);require(!heaterRestartHold,"resumes once Service Mode is exited");autoResumeStreak=1;
   fakeMs+=24UL*3600UL*1000UL;settle(500);require(autoResumeStreak==0,"24 h clean running resets the count");
   expectCode(liveHTTP("/api/auto-resume","{\"enabled\":false}",true,true),200);require(!autoResumeEnabled&&prefs.getUChar("autores",1)==0,"switch off is saved");
   boot(ESP_RST_POWERON,30);settle(70000);require(heaterRestartHold&&std::string(autoResumeNote).find("Off")==0,"switched off: manual acknowledgement as before");

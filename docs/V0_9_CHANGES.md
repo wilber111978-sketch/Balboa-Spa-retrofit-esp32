@@ -277,7 +277,7 @@ ends 2 h after the last interaction like a normal Ready. Sim Y06 covers it.
 `POST /api/auto-resume {"enabled":bool}`). At least 60 s after boot and after priming, the restart hold
 is cleared automatically only if all of these hold:
 - the reset was power-on or a deliberate software restart/OTA;
-- no fault and no Service Mode;
+- no fault, and Service Mode off (an upload leaves Service Mode on, so the decision waits until it is exited; fixed 3 Dec after the first real upload held);
 - both probes read normally and agree within 1.5 °C;
 - the heater tube read below 40 °C at power-up (a recent 45 °C cut-out trip leaves it hot);
 - fewer than 2 automatic resumes without 24 h of clean running (NVS `arstreak`);

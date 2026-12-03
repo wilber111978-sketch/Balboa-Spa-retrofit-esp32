@@ -107,7 +107,7 @@ void autoResumeLoop(){
     if(primingActive||up<AUTO_RESUME_SETTLE_MS)return;
     if(resetReason!=ESP_RST_POWERON&&resetReason!=ESP_RST_SW){autoResumeHold("restart was not a power cut or deliberate restart");return;}
     if(spa.fault!=FaultCode::NONE){autoResumeHold("a fault is active");return;}
-    if(serviceMode){autoResumeHold("Service Mode is on");return;}
+    if(serviceMode)return;   // an upload leaves Service Mode on: decide once it is exited
     if(autoResumeStreak>=AUTO_RESUME_MAX_STREAK){autoResumeHold("2 automatic resumes already without a clean day");return;}
     if(!autoResumeBootCaptured||!aOk||!bOk){if(up>=AUTO_RESUME_GIVE_UP_MS)autoResumeHold("temperature probes not reading normally");return;}
     if(!(autoResumeBootMaxC<AUTO_RESUME_MAX_BOOT_C)){char w[64];snprintf(w,sizeof w,"heater tube read %.1f C at power-up",autoResumeBootMaxC);autoResumeHold(w);return;}
