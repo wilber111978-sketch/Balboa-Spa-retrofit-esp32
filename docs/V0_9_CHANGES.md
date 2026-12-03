@@ -266,5 +266,26 @@ Colour taps are queued (`topsideLightPending`) and applied once the lamp has fin
 2 s lockout has passed, so rapid taps are never refused. Service, faults and settings lockout drop a
 queued colour.
 
+**Wake with a blocked heater (V0.9.4h):** found in use on 3 Dec 2026. A Google Home wake left the
+pump running all day with the water at 29 °C, because a wake was extended while the thermostat wanted
+heat, even when the heater itself was blocked (most likely by the heater restart hold). A wake now only
+extends while the heater SSR has actually run in the last 15 min (`WAKE_HEATER_GRACE_MS`). Otherwise it
+ends 2 h after the last interaction like a normal Ready. Sim Y06 covers it.
+
+**Auto-resume after a power cut (V0.9.4i):** like the OEM controller (boot, test, heat). Setting
+*Power cut recovery → Auto-resume heating after a power cut* (NVS key `autores`, default on;
+`POST /api/auto-resume {"enabled":bool}`). At least 60 s after boot and after priming, the restart hold
+is cleared automatically only if all of these hold:
+- the reset was power-on or a deliberate software restart/OTA;
+- no fault and no Service Mode;
+- both probes read normally and agree within 1.5 °C;
+- the heater tube read below 40 °C at power-up (a recent 45 °C cut-out trip leaves it hot);
+- fewer than 2 automatic resumes without 24 h of clean running (NVS `arstreak`);
+- the existing manual-ack safety checks pass.
+The normal M7 heater qualification still runs before any heating. Any failed check leaves the hold for a
+manual acknowledgement and records HEATER_AUTO_RESUME_HELD with the reason. `heater.auto_resume_note`
+reports the last decision. Tests: live `auto-resume` (resume, hot tube, watchdog, streak, priming,
+24 h reset, switch off) and a web card test.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

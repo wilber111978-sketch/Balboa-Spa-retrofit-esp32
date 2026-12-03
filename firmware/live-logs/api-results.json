@@ -150,6 +150,12 @@
     "output": "PASS 0 solar-only\n"
   },
   {
+    "build": "Main",
+    "case": "auto-resume",
+    "passed": true,
+    "output": "PASS 0 auto-resume\n"
+  },
+  {
     "build": "Demo",
     "case": "state",
     "passed": true,
@@ -298,6 +304,12 @@
     "case": "solar-only",
     "passed": true,
     "output": "PASS 1 solar-only\n"
+  },
+  {
+    "build": "Demo",
+    "case": "auto-resume",
+    "passed": true,
+    "output": "PASS 1 auto-resume\n"
   },
   {
     "build": "Main+Matter",

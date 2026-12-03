@@ -14,7 +14,7 @@ void expectCode(const std::string &response,int code){require(response.rfind("HT
 #ifndef SPA_LIVE_BRIDGE
 int main(int argc,char **argv){std::string test=argc>1?argv[1]:"state";setup();
  if(test=="state"){auto r=liveHTTP("/api/state");expectCode(r,200);auto d=responseJSON(r);require(d["mode"]["demo"].as<bool>()==(bool)SPA_BENCH_DEMO,"build truth");for(const char *key:{"water_c","sensor_a_c","sensor_b_c","delta_t_c","rise_rate_c_min"})require(!d["temperature"][key].isUnbound(),"all nullable temperature fields exist");require(!d["heater"]["allowed"].as<bool>()&&d["heater"]["physical_outputs_inhibited"].as<bool>(),"physical heater gate exposed");require(!d["m7"]["flow_ok"].as<bool>(),"no invented flow proof");require(d["schedule"]["start"]=="11:00","unchanged schedule default");}
- else if(test=="capabilities"){auto d=responseJSON(liveHTTP("/api/capabilities"));require(d["api_version"]==1&&d["schedule"]["precision_minutes"]==60,"explicit compatible capabilities");require(d["heating_modes"].size()==4&&d["heating_modes"][2]=="MANUAL"&&d["heating_modes"][3]=="SOLAR_ONLY"&&d["wake"].as<bool>(),"explicit Manual and Solar only modes, wake (V0.9.4)");}
+ else if(test=="capabilities"){auto d=responseJSON(liveHTTP("/api/capabilities"));require(d["api_version"]==1&&d["schedule"]["precision_minutes"]==60,"explicit compatible capabilities");require(d["heating_modes"].size()==4&&d["heating_modes"][2]=="MANUAL"&&d["heating_modes"][3]=="SOLAR_ONLY"&&d["wake"].as<bool>()&&d["auto_resume"].as<bool>(),"explicit Manual and Solar only modes, wake (V0.9.4)");}
  else if(test=="restart"){require(responseJSON(liveHTTP("/api/capabilities"))["restart"].as<bool>(),"restart advertised");expectCode(liveHTTP("/api/restart","{}",true,true),400);expectCode(liveHTTP("/api/restart","{\"confirm\":false}",true,true),400);expectCode(liveHTTP("/api/restart","{\"confirm\":true}",false,true),401);require(!liveRestartDone&&!liveRestartAtMs,"refused requests never restart");
   auto r=liveHTTP("/api/restart","{\"confirm\":true}",true,true);expectCode(r,200);require(!liveRestartDone,"reply is sent before the reboot");fakeMs+=500;loop();require(!liveRestartDone,"waits for the reply to leave");fakeMs+=1100;loop();require(liveRestartDone,"then restarts");bool logged=false;for(auto &e:liveEvents)if(e.id=="RESTART_REQUESTED")logged=true;require(logged,"recorded in History");}
  else if(test=="heat-aim"){config.setpointC=38;fakeClockValid=true;fakeMinute=6*60;
@@ -38,6 +38,24 @@ int main(int argc,char **argv){std::string test=argc>1?argv[1]:"state";setup();
   expectCode(liveHTTP("/api/wake","{}",true,true),400);
   fakeMinute=12*60;d=responseJSON(liveHTTP("/api/state"));require(d["heater"]["aim"]=="window"&&schedulePermitsHeating(),"window: heats to target");
   run(2500);expectCode(liveHTTP("/api/mode","{\"heating\":\"SOLAR_PRIORITY\"}",true,true),200);fakeMinute=6*60;run(2500);expectCode(liveHTTP("/api/wake","{\"on\":true}",true,true),200);d=responseJSON(liveHTTP("/api/state"));require(d["heater"]["aim"]=="wake","wake also works in Solar Priority");}
+ else if(test=="auto-resume"){
+  if(SPA_BENCH_DEMO){require(!heaterRestartHold,"demo build has no restart hold");}else{
+  auto boot=[](int reason,float tubeC){resetReason=reason;heaterRestartHold=true;primingActive=false;serviceMode=false;spa.fault=FaultCode::NONE;autoResumeDecided=false;autoResumeBootCaptured=false;autoResumeNote[0]=0;v09BootMs=millis();
+    tempA.status=tempB.status=SensorStatus::OK;tempA.filteredC=tempB.filteredC=tubeC;tempA.lastUpdateMs=tempB.lastUpdateMs=millis();loop();};
+  auto settle=[](uint32_t ms){for(uint32_t t=0;t<ms;t+=250){fakeMs+=250;healthy();loop();}};
+  auto held=[](){bool h=false;for(auto&e:liveEvents)if(e.id=="HEATER_AUTO_RESUME_HELD")h=true;return h;};
+  autoResumeEnabled=true;autoResumeStreak=0;
+  boot(ESP_RST_POWERON,30);settle(30000);require(heaterRestartHold,"waits 60 s after boot before deciding");settle(40000);
+  require(!heaterRestartHold&&autoResumeStreak==1,"power cut, cool tube, probes agree: resumes by itself");bool logged=false;for(auto&e:liveEvents)if(e.id=="HEATER_AUTO_RESUME")logged=true;require(logged,"recorded in History");
+  require(std::string(responseJSON(liveHTTP("/api/state"))["heater"]["auto_resume_note"].as<const char*>()).find("Resumed automatically")==0,"state explains the decision");
+  {for(auto&ev:liveEvents)ev.id="";}boot(ESP_RST_POWERON,43);settle(70000);require(heaterRestartHold&&held()&&std::string(autoResumeNote).find("43.0")!=std::string::npos,"hot tube at power-up (possible cut-out trip): holds");
+  {for(auto&ev:liveEvents)ev.id="";}boot(ESP_RST_TASK_WDT,30);spa.fault=FaultCode::NONE;serviceMode=false;settle(70000);require(heaterRestartHold&&held(),"watchdog restart: holds");
+  {for(auto&ev:liveEvents)ev.id="";}autoResumeStreak=2;boot(ESP_RST_POWERON,30);settle(70000);require(heaterRestartHold&&held(),"third resume without a clean day: holds");
+  autoResumeStreak=1;boot(ESP_RST_SW,30);primingActive=true;primingUntilMs=millis()+PRIMING_MS;settle(70000);require(heaterRestartHold,"never during priming");primingActive=false;settle(1000);require(!heaterRestartHold&&autoResumeStreak==2,"deliberate restart resumes after checks");
+  fakeMs+=24UL*3600UL*1000UL;settle(500);require(autoResumeStreak==0,"24 h clean running resets the count");
+  expectCode(liveHTTP("/api/auto-resume","{\"enabled\":false}",true,true),200);require(!autoResumeEnabled&&prefs.getUChar("autores",1)==0,"switch off is saved");
+  boot(ESP_RST_POWERON,30);settle(70000);require(heaterRestartHold&&std::string(autoResumeNote).find("Off")==0,"switched off: manual acknowledgement as before");
+  expectCode(liveHTTP("/api/auto-resume","{}",true,true),400);expectCode(liveHTTP("/api/auto-resume","{\"enabled\":true}",true,true),200);require(autoResumeEnabled,"switch back on");}}
  else if(test=="auth"){for(const char *p:{"/api/state","/api/faults","/api/diagnostics","/api/capabilities","/","/app.js","/runtime.js"})expectCode(liveHTTP(p,"",false),401);expectCode(liveHTTP("/api/jets","{\"requested\":\"HIGH\"}",false,true),401);require(spa.requestedPump==PumpMode::OFF,"unauthorized start cannot apply");}
  else if(test=="target"){auto r=liveHTTP("/api/target","{\"target_c\":39.5}",true,true);expectCode(r,200);require(responseJSON(r)["accepted"]==true&&config.setpointC==39.5,"target ACK after checked controller save");}
  else if(test=="bounds"){for(const char *b:{"{\"target_c\":40.5}","{\"target_c\":19}","{\"target_c\":38.2}"})expectCode(liveHTTP("/api/target",b,true,true),422);require(config.setpointC==38,"invalid target does not apply");}

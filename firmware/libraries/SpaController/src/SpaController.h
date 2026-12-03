@@ -511,6 +511,8 @@ bool readyMode = false, jetsRunningPreviously = false;
 // V0.9.4: heatMode 3 = Solar only (no overnight pump or heating). An explicit wake ("ready":
 // Google Home Wake, dashboard Wake) heats to the setpoint in either solar mode until Ready ends.
 bool wakeHeat = false;
+uint32_t lastHeaterOnMs = 0;
+static constexpr uint32_t WAKE_HEATER_GRACE_MS = 15UL * 60UL * 1000UL;   // gaps between heater pulses
 inline bool solarMode() { return heatMode == 1 || heatMode == 3; }
 bool manualPumpRequest = false, heatPumpNeeded = false;
 bool filteredTimeValid = false;
@@ -859,8 +861,12 @@ void processCombinedCirculation() {
     if (now - lastRuntimePersistMs >= 15UL * 60000UL) {
         saveRuntime(); lastRuntimePersistMs = now;
     }
-    // A wake keeps Ready alive while it is still heating up, then holds for READY_TIMEOUT_MS.
-    if (wakeHeat && spa.thermostatHeating) lastInteractionMs = now;
+    // A wake keeps Ready alive while the heater is actually heating up, then holds for
+    // READY_TIMEOUT_MS. If the heater is blocked (restart hold, fault, M7 lockout) the wake is
+    // not extended, so it ends 2 h after the last interaction instead of running the pump all day.
+    if (spa.heaterSSR) lastHeaterOnMs = now;
+    if (wakeHeat && spa.thermostatHeating && lastHeaterOnMs && now - lastHeaterOnMs < WAKE_HEATER_GRACE_MS)
+        lastInteractionMs = now;
     if (readyMode && now - lastInteractionMs >= READY_TIMEOUT_MS)
         readyMode = false;
     if (!readyMode && wakeHeat) { wakeHeat = false; logEvent("WAKE ENDED"); }

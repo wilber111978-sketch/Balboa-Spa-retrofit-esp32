@@ -36,6 +36,10 @@ void defineScenarios(){
   {AT(1, heatSolarOnly(38)), AT(30*MIN_, cmd("wake"))},
   []{bool ok=cleanInv()&&!M.firstFaultCode&&M.maxTub>=37.8&&M.nightHeat>0&&!wakeHeat;
      return expect(ok, F("woken 19:30 from 32: max %.2f; night heater %.1fh; wake ended=%d; %s", M.maxTub, M.nightHeat/3600, !wakeHeat, inv().c_str()));}});
+ S.push_back({"Y06-wake-with-heater-blocked-ends", 6*H_, 0.2, []{P.Ttub=29;P.ambient=16;P.startMin=19*60;},
+  {AT(1, heatSolarOnly(38)), AT(10*MIN_, heaterRestartHold=true), AT(11*MIN_, cmd("wake"))},
+  []{bool ok=!wakeHeat&&!readyMode&&M.heaterOn==0;
+     return expect(ok, F("heater blocked: wake ended=%d, heater %.0fs, LOW %.1fh (was all day)", !wakeHeat, M.heaterOn, M.lowOn/3600));}});
  S.push_back({"Y04-solar-priority-week-mild-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});

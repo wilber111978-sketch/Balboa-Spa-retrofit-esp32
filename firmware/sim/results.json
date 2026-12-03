@@ -2280,6 +2280,44 @@
   "fuse": false
  },
  {
+  "scenario": "Y06-wake-with-heater-blocked-ends",
+  "verdict": "PASS: heater blocked: wake ended=1, heater 0s, LOW 2.1h (was all day)",
+  "inv": {
+   "lowHigh": 0,
+   "heatNoLow": 0,
+   "heatHigh": 0,
+   "loadBreak": 0,
+   "chatter": 0,
+   "uvNoPump_s": 0.0,
+   "uvDuring24VSag_s": 0.0,
+   "heatDuringPriming_s": 0.0
+  },
+  "tub": [
+   29.0,
+   28.8,
+   28.8,
+   29.12
+  ],
+  "maxHeater": 29.1,
+  "dry_s": 0.0,
+  "heaterOn_h": 0.0,
+  "low_h": 2.07,
+  "high_min": 0.0,
+  "uv_h": 2.07,
+  "pumpStarts": 2,
+  "safetyOps": 0,
+  "ssrOps": 0,
+  "maxAmps": 2.7,
+  "over10A_min": 0.0,
+  "maxDispErr": 0.23,
+  "lightDesync_s": 0.0,
+  "faults": "",
+  "lockout": false,
+  "flags": "P",
+  "hl": false,
+  "fuse": false
+ },
+ {
   "scenario": "Z01-fuzz",
   "verdict": "PASS: max tub 35.29 dry 8.3s max heater 36.1 faults 3; inv lowHigh=0 heatNoLow=0 heatHigh=0 chatter=0 uvNoPump=0.0s heatPriming=0.0s",
   "inv": {

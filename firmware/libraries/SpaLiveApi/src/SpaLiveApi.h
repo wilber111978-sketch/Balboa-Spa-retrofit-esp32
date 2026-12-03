@@ -82,6 +82,41 @@ bool liveRestartAck(){
     return true;
 }
 
+// V0.9.4: auto-resume after a power cut, like the OEM controller (boot, test, then heat).
+// The 45 C manual-reset cut-out removes the controller's power too, so a power-up can follow an
+// overheat trip. The hold is cleared automatically only when every check passes; otherwise it
+// stays for a manual acknowledgement and History says which check failed.
+static constexpr float AUTO_RESUME_MAX_BOOT_C = 40.0f;      // tube still hot = possible trip
+static constexpr float AUTO_RESUME_MAX_SPLIT_C = 1.5f;      // probes must agree
+static constexpr uint8_t AUTO_RESUME_MAX_STREAK = 2;        // resumes without 24 h clean running
+static constexpr uint32_t AUTO_RESUME_SETTLE_MS = 60000UL;  // after boot, before deciding
+static constexpr uint32_t AUTO_RESUME_GIVE_UP_MS = 15UL*60UL*1000UL;
+bool autoResumeEnabled=true,autoResumeDecided=false,autoResumeBootCaptured=false;
+uint8_t autoResumeStreak=0;float autoResumeBootMaxC=NAN;char autoResumeNote[96]="";
+void autoResumeLoad(){if(prefs.begin("spa",false)){autoResumeEnabled=prefs.getUChar("autores",1)!=0;autoResumeStreak=prefs.getUChar("arstreak",0);prefs.end();}}
+bool autoResumeSave(){if(!prefs.begin("spa",false))return false;bool ok=prefs.putUChar("autores",autoResumeEnabled?1:0)==1&&prefs.putUChar("arstreak",autoResumeStreak)==1;prefs.end();return ok;}
+void autoResumeHold(const char*why){autoResumeDecided=true;snprintf(autoResumeNote,sizeof autoResumeNote,"Held: %s",why);
+    std::string t=std::string("Auto-resume held: ")+why+". Acknowledge in Settings when checked.";liveRecord("HEATER_AUTO_RESUME_HELD",t.c_str());}
+void autoResumeLoop(){
+    const uint32_t up=millis()-v09BootMs;
+    if(autoResumeStreak&&up>=24UL*3600UL*1000UL){autoResumeStreak=0;autoResumeSave();}   // a clean day resets it
+    const bool aOk=tempA.status==SensorStatus::OK&&isfinite(tempA.filteredC),bOk=tempB.status==SensorStatus::OK&&isfinite(tempB.filteredC);
+    if(!autoResumeBootCaptured&&aOk&&bOk){autoResumeBootCaptured=true;autoResumeBootMaxC=fmaxf(tempA.filteredC,tempB.filteredC);}  // stagnant tube at power-up
+    if(SPA_BENCH_DEMO||!heaterRestartHold||autoResumeDecided)return;
+    if(!autoResumeEnabled){autoResumeDecided=true;snprintf(autoResumeNote,sizeof autoResumeNote,"Off: acknowledge manually");return;}
+    if(primingActive||up<AUTO_RESUME_SETTLE_MS)return;
+    if(resetReason!=ESP_RST_POWERON&&resetReason!=ESP_RST_SW){autoResumeHold("restart was not a power cut or deliberate restart");return;}
+    if(spa.fault!=FaultCode::NONE){autoResumeHold("a fault is active");return;}
+    if(serviceMode){autoResumeHold("Service Mode is on");return;}
+    if(autoResumeStreak>=AUTO_RESUME_MAX_STREAK){autoResumeHold("2 automatic resumes already without a clean day");return;}
+    if(!autoResumeBootCaptured||!aOk||!bOk){if(up>=AUTO_RESUME_GIVE_UP_MS)autoResumeHold("temperature probes not reading normally");return;}
+    if(!(autoResumeBootMaxC<AUTO_RESUME_MAX_BOOT_C)){char w[64];snprintf(w,sizeof w,"heater tube read %.1f C at power-up",autoResumeBootMaxC);autoResumeHold(w);return;}
+    if(fabsf(tempA.filteredC-tempB.filteredC)>AUTO_RESUME_MAX_SPLIT_C){char w[64];snprintf(w,sizeof w,"probes disagree by %.1f C",fabsf(tempA.filteredC-tempB.filteredC));autoResumeHold(w);return;}
+    if(!liveRestartAck()){if(up>=AUTO_RESUME_GIVE_UP_MS)autoResumeHold("controller safety checks not clear");return;}   // retry until then
+    autoResumeDecided=true;autoResumeStreak++;autoResumeSave();
+    snprintf(autoResumeNote,sizeof autoResumeNote,"Resumed automatically (tube %.1f C at power-up)",autoResumeBootMaxC);
+    liveRecord("HEATER_AUTO_RESUME",(std::string(autoResumeNote)+"; heater test runs before heating").c_str());
+}
 void liveObserveFault(){if(spa.fault!=liveObservedFault){liveObservedFault=spa.fault;if(spa.fault!=FaultCode::NONE){auto info=liveFaultInfo(spa.fault);
     if(faultDetail[0]){std::string t=std::string(info.title)+" - "+faultDetail;liveRecord(info.id,t.c_str(),spa.fault);}else liveRecord(info.id,info.title,spa.fault);}
     faultDetail[0]=0;}}
@@ -114,7 +149,7 @@ void liveState(){JsonDocument d;
     auto t=d["temperature"].to<JsonObject>();liveNumber(t["water_c"],circulatingWaterValid?lastCirculatingWaterC:NAN);t["water_valid"]=circulatingWaterValid;if(circulatingWaterValid)t["water_age_s"]=(millis()-lastCirculatingWaterMs)/1000UL;else t["water_age_s"]=nullptr;liveNumber(t["probe_average_c"],spa.waterTemperature);t["target_c"]=config.setpointC;liveNumber(t["sensor_a_c"],tempA.filteredC);liveNumber(t["sensor_b_c"],tempB.filteredC);liveNumber(t["delta_t_c"],spa.tempDifference);liveNumber(t["rise_rate_c_min"],(tempA.rateCPerSec+tempB.rateCPerSec)*30);
     d["pump"]["requested"]=livePump(spa.requestedPump);d["pump"]["actual"]=livePump(spa.actualPump);
     d["heater"]["demand"]=spa.heaterDemand>0;d["heater"]["ssr_command"]=spa.heaterSSR;d["heater"]["safety_contactor"]=spa.heaterSafetyContactor;d["heater"]["allowed"]=LIVE_M7_NORMAL_HEATING&&spa.heatQualificationPassed;
-    d["heater"]["physical_outputs_inhibited"]=!LIVE_M7_PROFILE_FITTED;d["heater"]["restart_hold"]=heaterRestartHold;d["heater"]["wake"]=wakeHeat;{HeatAim aim=currentHeatAim();if(isfinite(aim.targetC))d["heater"]["aim_c"]=aim.targetC;else d["heater"]["aim_c"]=nullptr;d["heater"]["aim"]=aim.reason;if(aim.untilHour>=0){char hh[6];snprintf(hh,sizeof hh,"%02d:00",aim.untilHour);d["heater"]["aim_until"]=hh;}else d["heater"]["aim_until"]=nullptr;}d["uv"]["on"]=spa.uv;d["light"]["on"]=spa.light;d["light"]["program"]=lightProgram;d["light"]["program_count"]=LIGHT_PROGRAM_COUNT;{auto progs=d["light"]["programs"].to<JsonArray>();for(uint8_t i=0;i<LIGHT_PROGRAM_COUNT;++i){auto o=progs.add<JsonObject>();o["name"]=LIGHT_COLOURS[i].name;o["colour"]=LIGHT_COLOURS[i].hex;}}if(lightOn)d["light"]["auto_off_s"]=(LIGHT_TIMEOUT_MS-(millis()-lightOnSinceMs))/1000UL;else d["light"]["auto_off_s"]=nullptr;auto v9=d["v09"].to<JsonObject>();v9["priming"]=primingActive;if(primingActive)v9["priming_s"]=(primingUntilMs-millis())/1000UL;else v9["priming_s"]=nullptr;v9["freeze_protect"]=freezeActive;v9["water_hot"]=spa.waterHot;v9["sensor_mismatch"]=spa.calibrationInhibit;v9["economy_floor_heat"]=floorHeatNeeded;v9["economy_floor_c"]=ECONOMY_FLOOR_C;v9["no_flow_retry"]=flowRetryPending;v9["temp_adc"]=SPA_TEMP_ADC_ADS1115?"ADS1115":"ONBOARD";
+    d["heater"]["physical_outputs_inhibited"]=!LIVE_M7_PROFILE_FITTED;d["heater"]["restart_hold"]=heaterRestartHold;d["heater"]["wake"]=wakeHeat;d["heater"]["auto_resume"]=autoResumeEnabled;d["heater"]["auto_resume_note"]=autoResumeNote;{HeatAim aim=currentHeatAim();if(isfinite(aim.targetC))d["heater"]["aim_c"]=aim.targetC;else d["heater"]["aim_c"]=nullptr;d["heater"]["aim"]=aim.reason;if(aim.untilHour>=0){char hh[6];snprintf(hh,sizeof hh,"%02d:00",aim.untilHour);d["heater"]["aim_until"]=hh;}else d["heater"]["aim_until"]=nullptr;}d["uv"]["on"]=spa.uv;d["light"]["on"]=spa.light;d["light"]["program"]=lightProgram;d["light"]["program_count"]=LIGHT_PROGRAM_COUNT;{auto progs=d["light"]["programs"].to<JsonArray>();for(uint8_t i=0;i<LIGHT_PROGRAM_COUNT;++i){auto o=progs.add<JsonObject>();o["name"]=LIGHT_COLOURS[i].name;o["colour"]=LIGHT_COLOURS[i].hex;}}if(lightOn)d["light"]["auto_off_s"]=(LIGHT_TIMEOUT_MS-(millis()-lightOnSinceMs))/1000UL;else d["light"]["auto_off_s"]=nullptr;auto v9=d["v09"].to<JsonObject>();v9["priming"]=primingActive;if(primingActive)v9["priming_s"]=(primingUntilMs-millis())/1000UL;else v9["priming_s"]=nullptr;v9["freeze_protect"]=freezeActive;v9["water_hot"]=spa.waterHot;v9["sensor_mismatch"]=spa.calibrationInhibit;v9["economy_floor_heat"]=floorHeatNeeded;v9["economy_floor_c"]=ECONOMY_FLOOR_C;v9["no_flow_retry"]=flowRetryPending;v9["temp_adc"]=SPA_TEMP_ADC_ADS1115?"ADS1115":"ONBOARD";
     d["m7"]["status"]=spa.fault==FaultCode::NONE?"CHECK":"FAULT";d["m7"]["flow_ok"]=LIVE_M7_PROFILE_FITTED&&spa.heatQualificationPassed;d["m7"]["note"]=SPA_BENCH_DEMO?"Simulated probe inputs":"Live two-probe qualification is unavailable in this build";
 #if SPA_LIVE_M7
     switch(liveM7Cycle.phase()){
@@ -139,7 +174,7 @@ void liveCapabilities(){JsonDocument d;d["api_version"]=1;d["heater_commissioned
 #if defined(ARDUINO) && defined(SPA_OTA_PASSWORD)
     d["wifi_update"]=true;
 #endif
-    d["target"]["min"]=20;d["target"]["max"]=40;d["target"]["step"]=0.5;auto modes=d["heating_modes"].to<JsonArray>();modes.add("OFF");modes.add("SOLAR_PRIORITY");modes.add("MANUAL");modes.add("SOLAR_ONLY");d["wake"]=true;d["schedule"]["precision_minutes"]=60;d["schedule"]["weekdays_editable"]=false;d["schedule"]["enabled_by_window"]=true;d["events_max"]=8;d["simulation_inputs"]=(bool)SPA_BENCH_DEMO;d["restart"]=true;liveSend(200,d);}
+    d["target"]["min"]=20;d["target"]["max"]=40;d["target"]["step"]=0.5;auto modes=d["heating_modes"].to<JsonArray>();modes.add("OFF");modes.add("SOLAR_PRIORITY");modes.add("MANUAL");modes.add("SOLAR_ONLY");d["wake"]=true;d["auto_resume"]=true;d["schedule"]["precision_minutes"]=60;d["schedule"]["weekdays_editable"]=false;d["schedule"]["enabled_by_window"]=true;d["events_max"]=8;d["simulation_inputs"]=(bool)SPA_BENCH_DEMO;d["restart"]=true;liveSend(200,d);}
 void liveHistory(){JsonDocument d;auto list=d.to<JsonArray>();size_t size=2;for(uint8_t n=0;n<liveEventCount;++n){auto &r=liveEvents[(liveEventHead+7-n)%8];JsonDocument item;auto obj=item.to<JsonObject>();if(r.fault!=FaultCode::NONE)liveFaultJSON(obj,r.fault,&r);else{obj["id"]=r.id;obj["title"]=r.title;obj["severity"]="INFO";liveTimestamp(obj["timestamp"],r.at);obj["uptime_ms"]=r.at;}size_t next=measureJson(item)+1;if(size+next>3500)break;list.add(obj);size+=next;}liveSend(200,d);}
 void liveDiagnostics(){JsonDocument d;d["raw_adc"]=nullptr;d["note"]="Raw ADC samples not retained by baseline; logical commands are not feedback.";d["heater_pins_inhibited"]=!LIVE_M7_PROFILE_FITTED;d["settings_healthy"]=storageHealthy;if(serviceMode){liveNumber(d["resistance_ohms"]["a"],tempA.resistance);liveNumber(d["resistance_ohms"]["b"],tempB.resistance);d["permissives"]["sensors_valid"]=liveInputsSafe();d["permissives"]["flow_ok"]=false;d["permissives"]["heater_allowed"]=false;}liveSend(200,d);}
 bool liveFields(JsonObject obj,const char *fields,size_t count){if(obj.size()!=count)return false;for(auto kv:obj){std::string key=","+std::string(kv.key().c_str())+",";if(std::string(fields).find(key)==std::string::npos)return false;}return true;}
@@ -189,6 +224,12 @@ void liveCommand(const std::string &path){
         liveRecord("RESTART_REQUESTED","Controller restart requested from the dashboard");
         liveRestartAtMs=millis()+1500UL;if(!liveRestartAtMs)liveRestartAtMs=1;
         liveReply(200,"Restarting; the dashboard reconnects in about 30 seconds",true);return;
+    }
+    if(path=="auto-resume"){
+        if(!liveFields(obj,",enabled,",1)||!obj["enabled"].is<bool>()){liveReply(400,"Expected enabled only");return;}
+        autoResumeEnabled=obj["enabled"].as<bool>();if(!autoResumeSave()){liveReply(500,"Setting not saved");return;}
+        liveRecord("AUTO_RESUME_SETTING",autoResumeEnabled?"Auto-resume after power cut: on":"Auto-resume after power cut: off");
+        liveReply(200,autoResumeEnabled?"Auto-resume on":"Auto-resume off",true);return;
     }
     if(path=="heater-restart-ack"){
         if(!liveFields(obj,",confirm,",1)||!obj["confirm"].is<bool>()||!obj["confirm"].as<bool>()){
@@ -243,18 +284,19 @@ void liveRoutes(){
     web.on("/runtime.js",HTTP_GET,[](){if(webAuth())web.send(200,"text/javascript","export const runtime=Object.freeze({mode:'live',apiVersion:1});");});
     web.on("/api/state",HTTP_GET,[](){if(webAuth())liveState();});web.on("/api/capabilities",HTTP_GET,[](){if(webAuth())liveCapabilities();});
     web.on("/api/faults",HTTP_GET,[](){if(webAuth())liveHistory();});web.on("/api/diagnostics",HTTP_GET,[](){if(webAuth())liveDiagnostics();});
-    for(const char *name:{"target","jets","light","mode","schedule","service-mode","fault-reset","heater-restart-ack","restart","wake"}){std::string route=name;web.on(("/api/"+route).c_str(),HTTP_POST,[route](){if(webAuth())liveCommand(route);});}
+    for(const char *name:{"target","jets","light","mode","schedule","service-mode","fault-reset","heater-restart-ack","restart","wake","auto-resume"}){std::string route=name;web.on(("/api/"+route).c_str(),HTTP_POST,[route](){if(webAuth())liveCommand(route);});}
 }
 #include "SpaMatter.h"
 void spaLiveSetup(){
     spa062Setup();
+    autoResumeLoad();
 #if defined(ARDUINO) && defined(SPA_OTA_PASSWORD)
     spaUpdate::beginVerification();
 #endif
     liveRoutes();liveRecord("LIVE_API_STARTED",LIVE_M7_PROFILE_FITTED?"Live M7 commissioning profile present":"Live API started; heater outputs inhibited");
     if(heaterRestartHold){
         liveRecord("HEATER_RESTART_HOLD",resetReason==ESP_RST_POWERON||resetReason==ESP_RST_UNKNOWN
-            ?"Heater restart hold; power-loss cause unknown"
+            ?(autoResumeEnabled?"Heater restart hold; auto-resume checks run after priming":"Heater restart hold; power-loss cause unknown")
             :"Heater restart hold; see controller reset reason");
     }
     liveObserveFault();
@@ -266,7 +308,7 @@ void spaLiveSetup(){
 #endif
 }
 void spaLiveLoop(){
-    spa062Loop();liveObserveFault();
+    spa062Loop();liveObserveFault();autoResumeLoop();
     if(liveRestartAtMs&&(int32_t)(millis()-liveRestartAtMs)>=0){liveRestartAtMs=0;liveRestartNow();}
 #if defined(ARDUINO) && defined(SPA_OTA_PASSWORD)
     spaUpdate::verifyAfterLoop();
