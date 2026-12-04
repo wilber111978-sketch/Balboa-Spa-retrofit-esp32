@@ -4,7 +4,7 @@
   "note": "V0.9 pinned sources. FROZEN_V062.json is kept for history only.",
   "files": {
     "libraries/SpaController/src/BoundedWebServer.h": "3411eba1fc9c91975bcfae93375ac66a9bf871efd888a67ae0e1e855cee1ae4f",
-    "libraries/SpaController/src/SpaController.h": "6250b5531ed222346ede559bc1e0cd9b1a20421f0ee2623caa3a5a5dc200c2b6",
+    "libraries/SpaController/src/SpaController.h": "8fd028611cb72ea24132922d23d8a544c0c618e54ad964a15fcd32860411ca90",
     "libraries/SpaController/src/SpaPersistence.h": "0ae7cefc1dba130f29796bd173ceda134ab8f4ebe2ef3d83b14e01642bb55683",
     "libraries/SpaLiveApi/src/LiveWebServer.h": "9bf8257c04f71a85c4e881f5d437dee0c70a1724736522f7b6267c93927e1f0a",
     "libraries/SpaLiveApi/src/SpaLiveApi.h": "b2e329523040b9649729658217a694aba2fe6325561c3f9312ba500ecc524ebb",
@@ -63,7 +63,7 @@
     "baseline/scenarios.cpp": "b520f818a2e76a3192a914ff9cf676d1bdc742b9147b85500dfcfeef7fa2e00e",
     "baseline/test-results-57.json": "b051c5267f48b7c1dd89436dbe50eebd1cd69884ae9c23de6dd5b21607aca9bf",
     "sim/fw_sim.cpp": "2b432b8c6d6094d3c0d2fb4fce8469ab9d18b83c238f0f46705958c8b796bf1e",
-    "sim/scenarios.inc": "e6b0771a4880962fdc9bc9e64d9e3aef38b2824bf4fb9d58e314e84bb763aa9d",
+    "sim/scenarios.inc": "6675507b60268ad40263f7a8b397e9886ad6404ab1692257e8be0b542e4e733e",
     "sim/run_sim.py": "6997ad0c72d1157827ce1bc1c4ebc24f9a3af03f3c945bffe3410ec755bea7aa",
     "libraries/SpaController/src/M7HeaterCycle.h": "2d5a570a01d68cdf08562d8151a4c93f9b8ed0deb911e9f940a23a6eb25b9155",
     "libraries/SpaController/src/M7Qualification.h": "501f717abf6efef000f2c1bb5d33cdf9c5cf9ab3775a12be6f2c387cdd25f5a6",

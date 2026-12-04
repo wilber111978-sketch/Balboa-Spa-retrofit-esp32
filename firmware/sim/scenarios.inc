@@ -43,6 +43,16 @@ void defineScenarios(){
  S.push_back({"Y04-solar-priority-week-mild-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});
+ // V0.9.4: 4 Dec false 'dr' trip. Probe noise flickers (0.6-0.8 C for 0.5-1 s, every 7 minutes; the
+ // old per-sample check tripped on any one of them) while heating with full flow must NOT trip the no-flow check.
+ S.push_back({"Y07-probe-flicker-while-heating-no-trip", 3*H_, 0.1, []{P.Ttub=34;},
+  {AT(1, heatManual(38)),
+   AT(20*MIN_, P.sB={4,0.8}),  AT(20*MIN_+0.5, P.sB={0,0}),
+   AT(27*MIN_, P.sA={4,-0.6}), AT(27*MIN_+0.5, P.sA={0,0}),
+   AT(34*MIN_, P.sB={4,0.6}),  AT(34*MIN_+1.0, P.sB={0,0}),
+   AT(41*MIN_, P.sA={4,0.8}),  AT(41*MIN_+0.5, P.sA={0,0}),
+   AT(48*MIN_, P.sB={4,-0.8}), AT(48*MIN_+0.5, P.sB={0,0})},
+  []{return expect(!seen(FaultCode::RAPID_TEMP_RISE)&&M.maxTub>37.5, F("5 probe flickers (0.6-0.8 C) while heating: dr fault %d; tub reached %.2f", seen(FaultCode::RAPID_TEMP_RISE), M.maxTub));}});
  S.push_back({"Y05-solar-priority-week-winter-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=16;P.nightAmb=4;P.sunPeak=150;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});

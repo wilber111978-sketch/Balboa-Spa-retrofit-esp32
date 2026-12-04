@@ -181,6 +181,11 @@ static constexpr uint32_t TEMP_DIFF_FAULT_DELAY_MS = 10000;
 
 static constexpr float MAX_SINGLE_SENSOR_RISE_C_PER_SEC = 0.35f;
 static constexpr float MAX_SENSOR_RATE_DIFFERENCE_C_SEC = 0.25f;
+// V0.9.4: no-flow ('dr') limits for the 2 s window slopes. Lower than the per-sample limits
+// because averaging removes noise: a one-sample 0.1 C flicker moves a 2 s slope ~0.05 C/s,
+// while a dry heater body climbs ~0.2-0.3 C/s within a few seconds.
+static constexpr float FLOW_WINDOW_SINGLE_RISE_C_SEC = 0.25f;
+static constexpr float FLOW_WINDOW_DIFFERENCE_C_SEC = 0.15f;
 
 static constexpr uint32_t RATE_MONITOR_DELAY_MS = 5000;
 
@@ -323,7 +328,33 @@ struct TemperatureChannel
     SensorStatus status = SensorStatus::INVALID;
 
     uint32_t lastUpdateMs = 0;
+
+    // V0.9.4: slope over a sliding ~2 s window for the no-flow ('dr') check, so a single
+    // noisy ADC step (0.1 C in one fast sample looks like 0.4 C/s) cannot trip it.
+    static constexpr uint8_t WINDOW_N = 32;
+    float winC[WINDOW_N] = {}; uint32_t winT[WINDOW_N] = {}; uint8_t winHead = 0, winCount = 0;
+    float windowRateCPerSec = 0.0f;
 };
+static constexpr uint32_t RATE_WINDOW_MS = 2000;
+void updateWindowRate(TemperatureChannel &s, float c, uint32_t now) {
+    if (!isfinite(c)) { s.winCount = 0; s.windowRateCPerSec = 0; return; }
+    // Store at most every 100 ms so 32 slots always span the 2 s window, however fast the loop.
+    const uint8_t last = (s.winHead + TemperatureChannel::WINDOW_N - 1) % TemperatureChannel::WINDOW_N;
+    if (!s.winCount || now - s.winT[last] >= 100) {
+        s.winC[s.winHead] = c; s.winT[s.winHead] = now;
+        s.winHead = (s.winHead + 1) % TemperatureChannel::WINDOW_N;
+        if (s.winCount < TemperatureChannel::WINDOW_N) s.winCount++;
+    }
+    // newest sample at least RATE_WINDOW_MS old (else the oldest kept, if it spans >= 1 s)
+    int best = -1;
+    for (uint8_t k = 0; k < s.winCount; ++k) {
+        int i = (s.winHead + TemperatureChannel::WINDOW_N - 1 - k) % TemperatureChannel::WINDOW_N;
+        best = i;
+        if (now - s.winT[i] >= RATE_WINDOW_MS) break;
+    }
+    if (best < 0 || now - s.winT[best] < 1000) { s.windowRateCPerSec = 0; return; }
+    s.windowRateCPerSec = (c - s.winC[best]) / ((now - s.winT[best]) / 1000.0f);
+}
 
 TemperatureChannel tempA;
 TemperatureChannel tempB;
@@ -493,7 +524,7 @@ static constexpr uint32_t HEAT_RESPONSE_REARM_MS = 180000;                // re-
 static constexpr uint32_t HEAT_RISE_WINDOW_MS = 45UL * 60UL * 1000UL;     // accumulated SSR-on time
 static constexpr float    HEAT_RISE_MIN_C = 0.15f;                        // tub rise required within that time
 static constexpr uint32_t RISE_PERSIST_SSR_MS = SPA_BENCH_DEMO ? 0UL : 3000UL;   // noise immunity for rate checks
-static constexpr uint32_t RISE_PERSIST_FLOW_MS = 0UL;   // flow loss shows as a brief rate split: no persistence
+static constexpr uint32_t RISE_PERSIST_FLOW_MS = 0UL;   // V0.9.4: no hold, but rates are now 2 s window slopes (noise-proof); flow loss is a brief burst
 static constexpr uint32_t SENSOR_RECOVER_MS = 60000;                      // transient sensor fault auto-clears
 static constexpr uint8_t  SENSOR_FAULTS_TO_LATCH = 3;                     // ...unless 3 in 24 h
 
@@ -1092,7 +1123,7 @@ void flowTrip() {
     flowTripCount = n;
     if (flowTripCount < FLOW_TRIPS_TO_LATCH) flowTripAt[flowTripCount++] = now;
     bool latch = flowTripCount >= FLOW_TRIPS_TO_LATCH;
-    snprintf(faultDetail, sizeof(faultDetail), "Rate check: A %.2f B %.2f C/s", tempA.rateCPerSec, tempB.rateCPerSec);
+    snprintf(faultDetail, sizeof(faultDetail), "Rate check (2 s): A %.2f B %.2f C/s", tempA.windowRateCPerSec, tempB.windowRateCPerSec);
     raiseFault(FaultCode::RAPID_TEMP_RISE, latch);
     flowRetryPending = !latch;
     flowRetryAtMs = now + FLOW_RETRY_DELAY_MS;
@@ -1295,7 +1326,7 @@ void updateTemperatureChannelVolts(
         sensor.rawC = NAN;
         sensor.previousC = NAN;
         sensor.filteredC = NAN;
-        sensor.rateCPerSec = 0.0f;
+        sensor.rateCPerSec = 0.0f; sensor.winCount = 0; sensor.windowRateCPerSec = 0.0f;
         sensor.lastUpdateMs = now;
         return;
     }
@@ -1324,7 +1355,7 @@ void updateTemperatureChannelVolts(
         sensor.rawC = NAN;
         sensor.previousC = NAN;
         sensor.filteredC = NAN;
-        sensor.rateCPerSec = 0.0f;
+        sensor.rateCPerSec = 0.0f; sensor.winCount = 0; sensor.windowRateCPerSec = 0.0f;
         sensor.lastUpdateMs = now;
         return;
     }
@@ -1365,6 +1396,7 @@ void updateTemperatureChannelVolts(
 
     sensor.previousC = sensor.filteredC;
     sensor.lastUpdateMs = now;
+    updateWindowRate(sensor, sensor.filteredC, now);
 }
 
 // ============================================================
@@ -1382,7 +1414,7 @@ void injectSimulatedTemp(TemperatureChannel &s, float reading, bool failed)
     if (failed || !isfinite(reading) || reading < SENSOR_MIN_TEMP_C || reading > SENSOR_MAX_TEMP_C) {
         s.status = SensorStatus::INVALID;
         s.rawC = s.filteredC = NAN;
-        s.rateCPerSec = 0;
+        s.rateCPerSec = 0; s.winCount = 0; s.windowRateCPerSec = 0;
         s.previousC = NAN;
         s.lastUpdateMs = now;
         return;
@@ -1396,6 +1428,7 @@ void injectSimulatedTemp(TemperatureChannel &s, float reading, bool failed)
     s.filteredC = reading;
     s.previousC = reading;
     s.lastUpdateMs = now;
+    updateWindowRate(s, reading, now);
 }
 #endif
 
@@ -1876,10 +1909,11 @@ void monitorHeaterTemperatures()
     if (spa.heaterSSR &&
         millis() - spa.heaterStartedMs >= RATE_MONITOR_DELAY_MS)
     {
-        float rateDifference = fabs(tempA.rateCPerSec - tempB.rateCPerSec);
-        bool rising = tempA.rateCPerSec > MAX_SINGLE_SENSOR_RISE_C_PER_SEC ||
-            tempB.rateCPerSec > MAX_SINGLE_SENSOR_RISE_C_PER_SEC ||
-            rateDifference > MAX_SENSOR_RATE_DIFFERENCE_C_SEC;
+        // V0.9.4: 2 s window slopes, held RISE_PERSIST_FLOW_MS (was: one sample tripped)
+        float rateDifference = fabs(tempA.windowRateCPerSec - tempB.windowRateCPerSec);
+        bool rising = tempA.windowRateCPerSec > FLOW_WINDOW_SINGLE_RISE_C_SEC ||
+            tempB.windowRateCPerSec > FLOW_WINDOW_SINGLE_RISE_C_SEC ||
+            rateDifference > FLOW_WINDOW_DIFFERENCE_C_SEC;
         if (!rising) flowRiseSinceMs = 0;
         else {
             if (!flowRiseSinceMs) flowRiseSinceMs = millis() ? millis() : 1;

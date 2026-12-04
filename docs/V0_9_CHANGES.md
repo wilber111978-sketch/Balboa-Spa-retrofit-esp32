@@ -287,5 +287,17 @@ manual acknowledgement and records HEATER_AUTO_RESUME_HELD with the reason. `hea
 reports the last decision. Tests: live `auto-resume` (resume, hot tube, watchdog, streak, priming,
 24 h reset, switch off) and a web card test.
 
+**No-flow check ignores probe noise (V0.9.4j):** found in use on 4 Dec 2026, 21:27: a RAPID_TEMP_RISE
+("dr") trip at target with full flow and both probes at 37.8-37.9 °C. The no-flow check compared rates
+between single 500 ms samples, so one noisy reading (about 0.6 °C raw, 0.12 °C after the filter)
+looked like 0.25 °C/s and tripped it. Each probe now keeps a 2 s sliding window (32 slots, stored at
+most every 100 ms) and the check uses the slope across it, with its own limits:
+`FLOW_WINDOW_DIFFERENCE_C_SEC` 0.15 °C/s between probes, `FLOW_WINDOW_SINGLE_RISE_C_SEC` 0.25 °C/s on
+either. A one-sample flicker moves a 2 s slope by only about a fifth as much; a dry heater body still
+climbs 0.2-0.3 °C/s. The fault detail now reads "Rate check (2 s): A x B y C/s". The SSR-suspect
+check is unchanged (it already needs 3 s of persistence). Simulation: F02 (flow lost) trips 3 s after
+flow stops (was 4 s), F01/F03/F04 trip as before with less dry running, and new Y07 (five 0.6-0.8 °C
+probe flickers while heating) passes; the old code fails Y07.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
