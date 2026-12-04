@@ -299,5 +299,17 @@ check is unchanged (it already needs 3 s of persistence). Simulation: F02 (flow 
 flow stops (was 4 s), F01/F03/F04 trip as before with less dry running, and new Y07 (five 0.6-0.8 °C
 probe flickers while heating) passes; the old code fails Y07.
 
+**Heater test "did not settle" (V0.9.4k):** found in use on 5 Dec 2026, 10:05: the first heater test of
+the day locked out with "M7 heater test: did not settle after pulse" (dr). A supervised rerun at 10:44
+passed (pulse rise 0.27 C, probes back within ~10 s) but probe wobble alone used 0.11 C of the 0.15 C
+"no further climb in the last 20 s" allowance. Replaying that real trace with extra wobble: the old
+check failed 8 % of tests at +0.03 C and 33 % at +0.04 C. Changes:
+- the settle check uses ~5 s smoothed readings (the 10 s averaged baseline already did); same trace:
+  0 % at +0.03 C, 1-2 % at +0.04-0.05 C. Lingering heat (+0.35 C) and real creep (0.006 C/s) still fail;
+- "did not settle" gets one fresh test per heating call (heater already off; the retest starts with
+  3 min of circulation; event log "retesting once"). A second failure still locks out (sim L12, L13);
+- History and the fault card now show the recorded reason (it was captured but hidden): API field
+  `detail`, live test `fault-detail`.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

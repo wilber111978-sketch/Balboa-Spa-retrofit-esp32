@@ -42,6 +42,7 @@ struct Plant {
   int startMin=8*60; bool clockValid=true;
   bool LOWK=false, HIGHK=false, SAFETY=false, SSR=false, heater=false; double flow=0; int speed=0;
   double current=0;
+  double wobbleC=0;      // V0.9.4k: slow probe wander amplitude (5 Dec CSV: ~0.05-0.06 C, ~40 s period)
   bool holdNoAck=false;   // V0.9.2: owner does NOT acknowledge the heater restart hold automatically
 };
 struct Metrics {
@@ -109,6 +110,7 @@ void plantStep(double dt){
     double r=tToR(temp), v=3300.0*r/(r+30000.0)*P.adcGain+P.adcOffsetMv+nz(rng);
     return (uint32_t)fmax(0,fmin(3100,v));};
   double tA=P.swapAB?P.Tb:P.Ta, tB=P.swapAB?P.Ta:P.Tb;
+  if(P.wobbleC>0){tA+=P.wobbleC*sin(simT*0.157)+0.5*P.wobbleC*sin(simT*0.61+1.0); tB+=P.wobbleC*sin(simT*0.13+2.0)+0.5*P.wobbleC*sin(simT*0.53+0.3);}
   fakeMv[8]=mv(P.sA,tA); fakeMv[9]=mv(P.sB,tB);
 }
 

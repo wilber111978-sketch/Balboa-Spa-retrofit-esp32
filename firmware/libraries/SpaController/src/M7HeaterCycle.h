@@ -24,6 +24,7 @@ public:
     constexpr Phase phase() const { return active_ ? qualification_.phase() : Phase::Idle; }
     constexpr Failure qualificationFailure() const { return qualification_.failure(); }
     constexpr uint8_t retries() const { return retries_; }
+    constexpr bool settleRetried() const { return settleRetried_; }
     static constexpr uint8_t maxRetries = 2;
 
     constexpr Outputs update(Sample sample, bool demand)
@@ -31,6 +32,7 @@ public:
         if (!demand || !sample.interlocksOk) {
             active_ = false;
             retries_ = 0;
+            settleRetried_ = false;
             return {};
         }
         if (!active_) {
@@ -57,6 +59,14 @@ public:
             if (qualification_.failure() == Failure::InvalidSample && previous != Phase::Passed &&
                 retries_ < maxRetries) {
                 ++retries_;
+                active_ = false;
+                return {};
+            }
+            // V0.9.4k: "did not settle" gets one fresh test per heating call (the heater is
+            // already off and the retest starts with 3 min of circulation). Real poor flow
+            // fails the retest too and still locks out.
+            if (qualification_.failure() == Failure::DidNotRecover && !settleRetried_) {
+                settleRetried_ = true;
                 active_ = false;
                 return {};
             }
@@ -113,6 +123,7 @@ private:
     float proofRiseC_;
     bool active_ = false;
     uint8_t retries_ = 0;
+    bool settleRetried_ = false;
     bool proofStarted_ = false;
     bool normalContactorStarted_ = false;
     uint32_t started_ = 0;

@@ -1962,8 +1962,11 @@ static void processLiveM7()
 
     const bool fresh = sensorsAcquired && now - tempA.lastUpdateMs <= SENSOR_STALE_MS &&
         now - tempB.lastUpdateMs <= SENSOR_STALE_MS;
+    const bool settleRetriedBefore = liveM7Cycle.settleRetried();
     m7::Outputs output = liveM7Cycle.update(
         {now, tempA.filteredC, tempB.filteredC, fresh, permitted}, spa.thermostatHeating);
+    if (!settleRetriedBefore && liveM7Cycle.settleRetried())
+        logEvent("M7 heater test: did not settle after pulse, retesting once");   // V0.9.4k
     if (output.fault != m7::Shutdown::None) {
         if (output.fault == m7::Shutdown::UnexpectedHeat) snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off");
         else snprintf(faultDetail, sizeof(faultDetail), "M7 %s: %s",

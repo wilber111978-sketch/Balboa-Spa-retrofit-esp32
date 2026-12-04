@@ -156,6 +156,12 @@
     "output": "PASS 0 auto-resume\n"
   },
   {
+    "build": "Main",
+    "case": "fault-detail",
+    "passed": true,
+    "output": "PASS 0 fault-detail\n"
+  },
+  {
     "build": "Demo",
     "case": "state",
     "passed": true,
@@ -310,6 +316,12 @@
     "case": "auto-resume",
     "passed": true,
     "output": "PASS 1 auto-resume\n"
+  },
+  {
+    "build": "Demo",
+    "case": "fault-detail",
+    "passed": true,
+    "output": "PASS 1 fault-detail\n"
   },
   {
     "build": "Main+Matter",

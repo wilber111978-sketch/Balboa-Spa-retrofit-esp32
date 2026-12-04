@@ -26,6 +26,15 @@ void defineScenarios(){
   {AT(1, heatManual(38))},
   []{return expect(strstr(faultDetail,"no heat response")!=nullptr&&!M.livePassed&&M.firstFaultCode!=0,
      F("element open: passed=%d first fault %d at %.0fs", M.livePassed, M.firstFaultCode, M.firstFaultT));}});
+ // V0.9.4k (5 Dec): "did not settle" gets one fresh test; a second failure still locks out.
+ S.push_back({"L12-settle-fail-once-retest-passes", 40*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(530, P.sB={4,0.4}), AT(600, P.sB={0,0})},
+  []{return expect(M.livePassed&&!M.firstFaultCode&&M.livePassT>700,
+     F("disturbed first test: retested and passed=%d at %.0fs; faults %d", M.livePassed, M.livePassT, M.firstFaultCode));}});
+ S.push_back({"L13-settle-fails-twice-locks-out", 40*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(530, P.sB={4,0.4}), AT(600, P.sB={0,0}), AT(845, P.sB={4,0.4}), AT(900, P.sB={0,0})},
+  []{return expect(!M.livePassed&&seen(FaultCode::FLOW_SUSPECT)&&M.lockoutSeen&&strstr(faultDetail,"did not settle")!=nullptr,
+     F("both tests disturbed: passed=%d fault 10=%d at %.0fs lockout=%d", M.livePassed, seen(FaultCode::FLOW_SUSPECT), M.faultFirstT[10], M.lockoutSeen));}});
  S.push_back({"L07-jets-high-blocks-heater", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38)), AT(60, cmd("high"))},
   []{return expect(cleanInv(),F("jets on HIGH during qualification: %s; heater on %.1fs", inv().c_str(), M.heaterOn));}});

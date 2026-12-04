@@ -121,7 +121,8 @@ void liveObserveFault(){if(spa.fault!=liveObservedFault){liveObservedFault=spa.f
     if(faultDetail[0]){std::string t=std::string(info.title)+" - "+faultDetail;liveRecord(info.id,t.c_str(),spa.fault);}else liveRecord(info.id,info.title,spa.fault);}
     faultDetail[0]=0;}}
 void liveFaultJSON(JsonObject d,FaultCode code,const LiveEvent *record=nullptr){
-    auto info=liveFaultInfo(code);d["panel_code"]=info.panel;d["id"]=info.id;d["title"]=info.title;d["internal_code"]=(uint16_t)code;
+    auto info=liveFaultInfo(code);d["panel_code"]=info.panel;d["id"]=info.id;d["title"]=info.title;
+    if(record&&record->title!=info.title)d["detail"]=record->title.size()>strlen(info.title)+3?record->title.substr(strlen(info.title)+3):record->title;   // V0.9.4k: why it trippedd["internal_code"]=(uint16_t)code;
     d["trigger_condition"]=info.trigger;d["probable_causes"].to<JsonArray>().add(info.cause);d["recommended_checks"].to<JsonArray>().add(info.check);
     d["severity"]="FAULT";d["resettable"]=liveInputsSafe();d["retry_count"]=0;
     {uint32_t at=record?record->at:millis();liveTimestamp(d["timestamp"],at);d["uptime_ms"]=at;}d["capture_phase"]="observed after baseline safety processing";

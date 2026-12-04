@@ -1064,6 +1064,82 @@
   "fuse": false
  },
  {
+  "scenario": "L12-settle-fail-once-retest-passes",
+  "verdict": "PASS: disturbed first test: retested and passed=1 at 870s; faults 0",
+  "inv": {
+   "lowHigh": 0,
+   "heatNoLow": 0,
+   "heatHigh": 0,
+   "loadBreak": 0,
+   "chatter": 0,
+   "uvNoPump_s": 0.0,
+   "uvDuring24VSag_s": 0.0,
+   "heatDuringPriming_s": 0.0
+  },
+  "tub": [
+   34.0,
+   34.07,
+   34.0,
+   34.07
+  ],
+  "maxHeater": 34.6,
+  "dry_s": 0.0,
+  "heaterOn_h": 0.02,
+  "low_h": 0.67,
+  "high_min": 0.0,
+  "uv_h": 0.67,
+  "pumpStarts": 1,
+  "safetyOps": 4,
+  "ssrOps": 4,
+  "maxAmps": 11.03,
+  "over10A_min": 1.5,
+  "maxDispErr": 0.16,
+  "lightDesync_s": 0.0,
+  "faults": "",
+  "lockout": false,
+  "flags": "P",
+  "hl": false,
+  "fuse": false
+ },
+ {
+  "scenario": "L13-settle-fails-twice-locks-out",
+  "verdict": "PASS: both tests disturbed: passed=0 fault 10=1 at 870s lockout=1",
+  "inv": {
+   "lowHigh": 0,
+   "heatNoLow": 0,
+   "heatHigh": 0,
+   "loadBreak": 0,
+   "chatter": 0,
+   "uvNoPump_s": 0.0,
+   "uvDuring24VSag_s": 0.0,
+   "heatDuringPriming_s": 0.0
+  },
+  "tub": [
+   34.0,
+   34.01,
+   34.0,
+   34.05
+  ],
+  "maxHeater": 34.6,
+  "dry_s": 0.0,
+  "heaterOn_h": 0.02,
+  "low_h": 0.24,
+  "high_min": 0.0,
+  "uv_h": 0.24,
+  "pumpStarts": 1,
+  "safetyOps": 4,
+  "ssrOps": 4,
+  "maxAmps": 11.03,
+  "over10A_min": 1.5,
+  "maxDispErr": 0.16,
+  "lightDesync_s": 0.0,
+  "faults": "10@870s",
+  "lockout": true,
+  "flags": "PL",
+  "hl": false,
+  "fuse": false
+ },
+ {
   "scenario": "N01-heatup-manual-30to38",
   "verdict": "PASS: final 36.89 max 37.98 heater 3.64h; inv lowHigh=0 heatNoLow=0 heatHigh=0 chatter=0 uvNoPump=0.0s heatPriming=0.0s",
   "inv": {

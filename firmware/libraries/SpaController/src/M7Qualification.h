@@ -9,6 +9,7 @@ namespace m7 {
 constexpr uint32_t circulationMs = 180000; // Owner's preheat circulation target.
 constexpr uint32_t observationMs = 90000;   // Heater-off observation in the M7 guide.
 constexpr uint32_t baselineAverageMs = 10000; // V0.9.3: baseline = mean of last 10 s of circulation.
+constexpr float settleSmoothingS = 5.0f;      // V0.9.4k: settle check uses ~5 s smoothed readings (probe wobble ~0.1 C)
 constexpr uint32_t invalidToleranceMs = 10000; // V0.9.3: while heating, ride through late readings this long.
 
 enum class Phase { Idle, Circulating, Pulse, Observing, Passed, Failed };
@@ -67,6 +68,7 @@ public:
         phaseStarted_ = lastSample_ = now;
         peakRiseC_ = 0;
         recoveryInRange_ = false;
+        smoothInit_ = false;
         sampleOk_ = true;
         invalidSince_ = 0;
         baselineSumAC_ = baselineSumBC_ = 0;
@@ -136,7 +138,19 @@ public:
         if (phase_ == Phase::Pulse && elapsedMs >= limits_.pulseMs) {
             transition(Phase::Observing, sample.timeMs);
         } else if (phase_ == Phase::Observing) {
-            updateRecovery(sample, riseC, differenceC);
+            // V0.9.4k: judge "settled" on smoothed readings. On 5 Dec a correct test failed
+            // because single-reading wobble (0.1 C) crossed the 0.15 C creep limit.
+            if (!smoothInit_) { smoothAC_ = sample.aC; smoothBC_ = sample.bC; smoothInit_ = true; }
+            else {
+                const float dtS = (sample.timeMs - smoothLast_) / 1000.0f;
+                const float k = dtS / (settleSmoothingS + dtS);
+                smoothAC_ += k * (sample.aC - smoothAC_); smoothBC_ += k * (sample.bC - smoothBC_);
+            }
+            smoothLast_ = sample.timeMs;
+            Sample smooth = sample; smooth.aC = smoothAC_; smooth.bC = smoothBC_;
+            const float sRise = (smoothAC_ - baselineAC_) > (smoothBC_ - baselineBC_) ?
+                smoothAC_ - baselineAC_ : smoothBC_ - baselineBC_;
+            updateRecovery(smooth, sRise, absolute(smoothAC_ - smoothBC_));
             if (elapsedMs >= observationMs) {
                 if (peakRiseC_ < limits_.minPeakRiseC) return fail(Failure::NoResponse);
                 if (!recoveryInRange_ || sample.timeMs - recoveryStarted_ < limits_.recoveryHoldMs)
@@ -197,6 +211,10 @@ private:
     uint32_t recoveryStarted_ = 0;
     float recoveryMinAC_ = 0;
     float recoveryMinBC_ = 0;
+    bool smoothInit_ = false;
+    uint32_t smoothLast_ = 0;
+    float smoothAC_ = 0;
+    float smoothBC_ = 0;
 };
 
 } // namespace m7
@@ -207,6 +225,7 @@ private:
 // against a 10 s averaged baseline an 18 s pulse gave only 0.09-0.19 C peak rise, and
 // continuous heating showed ~0.20 C after 30 s and ~0.25 C after 45 s. Probe noise and
 // wander reach ~0.08 C, so minRise stays 0.15 C and the pulse is 45 s (still far under the
-// 1.5 C ceiling; no-flow cases are cut by the cycle within seconds). Recovery creep 0.15 C.
+// 1.5 C ceiling; no-flow cases are cut by the cycle within seconds). Recovery creep 0.15 C,
+// judged on ~5 s smoothed readings since V0.9.4k (5 Dec: wobble alone used 0.11 C of it).
 //                              pulse  gap   base  minRise maxRise maxDiff recover maxT   hold   creep
 #define SPA_M7_FIRST_PROFILE (m7::Limits{45000, 2000, 1.0f, 0.15f,  1.5f,   1.2f,   0.3f,   40.0f, 20000, 0.15f})
