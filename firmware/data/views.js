@@ -1,4 +1,12 @@
 import {LIMITS,SCENARIOS,controlsBlocked,isStale} from './model.js';
+// V0.9.4l: heater-test failures share one fault code; give causes that match the actual reason.
+export function reasonCauses(detail){
+ const d=String(detail||'');
+ if(d.includes('no heat response'))return['Probe wobble hid a small but healthy heat pulse (most common; the test retests once)','More flow than usual (clean or removed filter) spreads the heat','Heater making less heat: element, connection or SSR','Little or no flow, or a probe not touching the pipe'];
+ if(d.includes('did not settle'))return['Probe wobble during the settle check (the test retests once)','Heat lingering after the pulse: restricted flow or airlock'];
+ return null;
+}
+
 export const escapeHTML = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e=escapeHTML;
 export function icon(name){const paths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',history:'M3 12a9 9 0 1 0 3-6M3 3v6h6M12 7v5l3 2',diagnostics:'M3 12h4l3-8 4 16 3-8h4',settings:'M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',water:'M3 8c3-4 6 4 9 0s6 4 9 0M3 14c3-4 6 4 9 0s6 4 9 0',heat:'M7 3c-4 5 4 5 0 10s4 5 0 8M12 3c-4 5 4 5 0 10s4 5 0 8M17 3c-4 5 4 5 0 10s4 5 0 8',light:'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9z',shield:'M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7zM8 12l3 3 5-6',chevron:'m9 5 7 7-7 7',check:'m5 12 4 4L19 6',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',wifi:'M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 20h.01'};return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]||paths.water}"/></svg>`;}
@@ -16,7 +24,7 @@ export function faultDetail(record,{active=false,live=false}={}){
  ${record.detail?`<p><strong>Reason:</strong> ${e(record.detail)}</p>`:''}
  ${s?`<h4>Captured at trigger</h4><dl class="data-grid"><div><dt>Sensor A</dt><dd>${fmt(s.sensor_a_c)}</dd></div><div><dt>Sensor B</dt><dd>${fmt(s.sensor_b_c)}</dd></div><div><dt>Heater ΔT</dt><dd>${fmt(s.delta_t_c)}</dd></div><div><dt>Target</dt><dd>${fmt(s.setpoint_c)}</dd></div><div><dt>Pump</dt><dd>${e(s.pump||'Unknown')}</dd></div><div><dt>Heater request</dt><dd>${s.heater?'ON':'OFF'}</dd></div></dl>`:''}
  ${record.threshold?`<p class="muted">Threshold: ${e(record.threshold)}</p>`:''}
- ${record.probable_causes?.length?`<h4>Probable causes</h4><ul>${record.probable_causes.map(v=>`<li>${e(v)}</li>`).join('')}</ul>`:''}
+ ${(()=>{const c=reasonCauses(record.detail)||record.probable_causes;return c?.length?`<h4>Probable causes</h4><ul>${c.map(v=>`<li>${e(v)}</li>`).join('')}</ul>`:'';})()}
  ${record.recommended_checks?.length?`<h4>Suggested checks</h4><ol>${record.recommended_checks.map(v=>`<li>${e(v)}</li>`).join('')}</ol>`:''}
  ${active?`<p class="reset-state">${record.resettable?'Current inputs appear safe; the controller will recheck before acknowledgement.':live?'Reset blocked. Inspect and correct the cause before requesting acknowledgement.':'Reset blocked while the simulated cause remains. Select a healthy scenario to resolve the injected cause.'}</p>`:''}`;
 }

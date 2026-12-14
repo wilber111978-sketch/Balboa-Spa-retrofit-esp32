@@ -27,6 +27,9 @@ struct Limits {
     float maxTemperatureC;
     uint32_t recoveryHoldMs;
     float maxRecoveryCreepC;
+    // V0.9.4l: alternative pass on the AVERAGE rise from pulse start +10 s to pulse end +8 s.
+    // Averaging ~1 min of readings beats probe wobble that a single peak cannot (14 Dec).
+    float minMeanRiseC = 0.10f;
 };
 
 struct Sample {
@@ -60,6 +63,13 @@ public:
     constexpr Phase phase() const { return phase_; }
     constexpr Failure failure() const { return failure_; }
     constexpr bool sampleOk() const { return sampleOk_; }
+    constexpr float peakRiseC() const { return peakRiseC_; }
+    constexpr float meanRiseC() const
+    {
+        if (!meanCount_) return 0;
+        const float a = meanSumAC_ / (float)meanCount_, b = meanSumBC_ / (float)meanCount_;
+        return a > b ? a : b;
+    }
 
     constexpr void start(uint32_t now)
     {
@@ -67,6 +77,8 @@ public:
         failure_ = Failure::None;
         phaseStarted_ = lastSample_ = now;
         peakRiseC_ = 0;
+        meanSumAC_ = meanSumBC_ = 0;
+        meanCount_ = 0;
         recoveryInRange_ = false;
         smoothInit_ = false;
         sampleOk_ = true;
@@ -134,6 +146,9 @@ public:
         const float riseC = aRiseC > bRiseC ? aRiseC : bRiseC;
         if (riseC > limits_.maxPeakRiseC) return fail(Failure::ExcessRise);
         if (riseC > peakRiseC_) peakRiseC_ = riseC;
+        if ((phase_ == Phase::Pulse && elapsedMs >= 10000) || (phase_ == Phase::Observing && elapsedMs <= 8000)) {
+            meanSumAC_ += aRiseC; meanSumBC_ += bRiseC; ++meanCount_;
+        }
 
         if (phase_ == Phase::Pulse && elapsedMs >= limits_.pulseMs) {
             transition(Phase::Observing, sample.timeMs);
@@ -152,7 +167,8 @@ public:
                 smoothAC_ - baselineAC_ : smoothBC_ - baselineBC_;
             updateRecovery(smooth, sRise, absolute(smoothAC_ - smoothBC_));
             if (elapsedMs >= observationMs) {
-                if (peakRiseC_ < limits_.minPeakRiseC) return fail(Failure::NoResponse);
+                if (peakRiseC_ < limits_.minPeakRiseC && meanRiseC() < limits_.minMeanRiseC)
+                    return fail(Failure::NoResponse);
                 if (!recoveryInRange_ || sample.timeMs - recoveryStarted_ < limits_.recoveryHoldMs)
                     return fail(Failure::DidNotRecover);
                 transition(Phase::Passed, sample.timeMs);
@@ -205,6 +221,9 @@ private:
     float baselineSumBC_ = 0;
     uint32_t baselineCount_ = 0;
     float peakRiseC_ = 0;
+    float meanSumAC_ = 0;
+    float meanSumBC_ = 0;
+    uint32_t meanCount_ = 0;
     bool sampleOk_ = true;
     uint32_t invalidSince_ = 0;
     bool recoveryInRange_ = false;
@@ -227,5 +246,9 @@ private:
 // wander reach ~0.08 C, so minRise stays 0.15 C and the pulse is 45 s (still far under the
 // 1.5 C ceiling; no-flow cases are cut by the cycle within seconds). Recovery creep 0.15 C,
 // judged on ~5 s smoothed readings since V0.9.4k (5 Dec: wobble alone used 0.11 C of it).
-//                              pulse  gap   base  minRise maxRise maxDiff recover maxT   hold   creep
-#define SPA_M7_FIRST_PROFILE (m7::Limits{45000, 2000, 1.0f, 0.15f,  1.5f,   1.2f,   0.3f,   40.0f, 20000, 0.15f})
+// V0.9.4l (14 Dec): a healthy 45 s pulse averaged only +0.06-0.18 C while settled no-heat
+// wobble averaged up to +0.08 C, so two mornings tripped "no heat response". Pulse 75 s
+// (heater keeps warming the outlet; no-flow is still cut by the cycle within seconds) and the
+// test also passes on a >= 0.10 C average rise; one retest before lockout.
+//                              pulse  gap   base  minRise maxRise maxDiff recover maxT   hold   creep  meanRise
+#define SPA_M7_FIRST_PROFILE (m7::Limits{75000, 2000, 1.0f, 0.15f,  1.5f,   1.2f,   0.3f,   40.0f, 20000, 0.15f, 0.10f})

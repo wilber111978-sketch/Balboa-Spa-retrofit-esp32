@@ -8,7 +8,7 @@ void defineScenarios(){
 #ifndef FWSIM_NORMAL
  S.push_back({"L01-good-flow-pulse-passes", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38))},
-  []{return expect(cleanInv()&&M.livePassed&&!M.firstFaultCode&&M.heaterOn>=44&&M.heaterOn<=46.5,
+  []{return expect(cleanInv()&&M.livePassed&&!M.firstFaultCode&&M.heaterOn>=74&&M.heaterOn<=76.5,
      F("qualification passed=%d at %.0fs; heater on %.1fs (pulse only); max heater body %.2f; faults %d; %s", M.livePassed, M.livePassT, M.heaterOn, M.maxHeater, M.firstFaultCode, inv().c_str()));}});
  S.push_back({"L02-no-flow-pulse-faults", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;P.flowFactor=0.0;},
   {AT(1, heatManual(38))},
@@ -32,9 +32,15 @@ void defineScenarios(){
   []{return expect(M.livePassed&&!M.firstFaultCode&&M.livePassT>700,
      F("disturbed first test: retested and passed=%d at %.0fs; faults %d", M.livePassed, M.livePassT, M.firstFaultCode));}});
  S.push_back({"L13-settle-fails-twice-locks-out", 40*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
-  {AT(1, heatManual(38)), AT(530, P.sB={4,0.4}), AT(600, P.sB={0,0}), AT(845, P.sB={4,0.4}), AT(900, P.sB={0,0})},
+  {AT(1, heatManual(38)), AT(530, P.sB={4,0.4}), AT(600, P.sB={0,0}), AT(880, P.sB={4,0.4}), AT(940, P.sB={0,0})},
   []{return expect(!M.livePassed&&seen(FaultCode::FLOW_SUSPECT)&&M.lockoutSeen&&strstr(faultDetail,"did not settle")!=nullptr,
      F("both tests disturbed: passed=%d fault 10=%d at %.0fs lockout=%d", M.livePassed, seen(FaultCode::FLOW_SUSPECT), M.faultFirstT[10], M.lockoutSeen));}});
+ // V0.9.4l (14 Dec): weak heat signal - first test "no heat response", retest passes; a heater
+ // that never warms the water still locks out after the retest (L06).
+ S.push_back({"L14-no-response-once-retest-passes", 40*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(400, P.heaterOpen=true), AT(600, P.heaterOpen=false)},
+  []{return expect(M.livePassed&&!M.firstFaultCode&&M.livePassT>800,
+     F("no heat on first pulse: retested and passed=%d at %.0fs; faults %d", M.livePassed, M.livePassT, M.firstFaultCode));}});
  S.push_back({"L07-jets-high-blocks-heater", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38)), AT(60, cmd("high"))},
   []{return expect(cleanInv(),F("jets on HIGH during qualification: %s; heater on %.1fs", inv().c_str(), M.heaterOn));}});

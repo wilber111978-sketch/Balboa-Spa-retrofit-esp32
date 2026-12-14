@@ -23,6 +23,8 @@ public:
 
     constexpr Phase phase() const { return active_ ? qualification_.phase() : Phase::Idle; }
     constexpr Failure qualificationFailure() const { return qualification_.failure(); }
+    constexpr float qualificationPeakRiseC() const { return qualification_.peakRiseC(); }
+    constexpr float qualificationMeanRiseC() const { return qualification_.meanRiseC(); }
     constexpr uint8_t retries() const { return retries_; }
     constexpr bool settleRetried() const { return settleRetried_; }
     static constexpr uint8_t maxRetries = 2;
@@ -62,10 +64,11 @@ public:
                 active_ = false;
                 return {};
             }
-            // V0.9.4k: "did not settle" gets one fresh test per heating call (the heater is
-            // already off and the retest starts with 3 min of circulation). Real poor flow
-            // fails the retest too and still locks out.
-            if (qualification_.failure() == Failure::DidNotRecover && !settleRetried_) {
+            // V0.9.4k/l: "did not settle" or "no heat response" gets one fresh test per heating
+            // call (the heater is already off and the retest starts with 3 min of circulation).
+            // A real fault fails the retest too and still locks out.
+            if ((qualification_.failure() == Failure::DidNotRecover ||
+                 qualification_.failure() == Failure::NoResponse) && !settleRetried_) {
                 settleRetried_ = true;
                 active_ = false;
                 return {};

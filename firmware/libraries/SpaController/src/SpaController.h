@@ -1966,9 +1966,18 @@ static void processLiveM7()
     m7::Outputs output = liveM7Cycle.update(
         {now, tempA.filteredC, tempB.filteredC, fresh, permitted}, spa.thermostatHeating);
     if (!settleRetriedBefore && liveM7Cycle.settleRetried())
-        logEvent("M7 heater test: did not settle after pulse, retesting once");   // V0.9.4k
+    {   // V0.9.4k/l
+        char line[96];
+        snprintf(line, sizeof line, "M7 heater test: %s (peak +%.2f, avg +%.2f C), retesting once",
+                 m7::failureName(liveM7Cycle.qualificationFailure()),
+                 liveM7Cycle.qualificationPeakRiseC(), liveM7Cycle.qualificationMeanRiseC());
+        logEvent((const char *)line);
+    }
     if (output.fault != m7::Shutdown::None) {
         if (output.fault == m7::Shutdown::UnexpectedHeat) snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off");
+        else if (liveM7Cycle.qualificationFailure() == m7::Failure::NoResponse)   // V0.9.4l: show the numbers
+            snprintf(faultDetail, sizeof(faultDetail), "M7 heater test: no heat response (avg +%.2f C, need 0.10)",
+                     liveM7Cycle.qualificationMeanRiseC());
         else snprintf(faultDetail, sizeof(faultDetail), "M7 %s: %s",
                       previous == m7::Phase::Passed ? "while heating" : "heater test",
                       m7::failureName(liveM7Cycle.qualificationFailure()));

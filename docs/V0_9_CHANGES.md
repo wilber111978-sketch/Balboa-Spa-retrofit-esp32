@@ -311,5 +311,21 @@ check failed 8 % of tests at +0.03 C and 33 % at +0.04 C. Changes:
 - History and the fault card now show the recorded reason (it was captured but hidden): API field
   `detail`, live test `fault-detail`.
 
+**Heater test "no heat response" (V0.9.4l):** found in use on 14 Dec 2026: the morning heater test
+tripped "no heat response" at 10:05 and again at 10:56; a third try passed and heated normally
+(running gap across the heater ~0.19 C, as at commissioning). Recorded data: a healthy 45 s pulse
+averaged +0.06 to +0.18 C on the outlet probe, while settled no-heat wobble averages up to +0.08 C,
+so a single-peak 0.15 C limit could not always tell heat from wobble. Changes:
+- pulse 45 s -> 75 s (the outlet keeps warming through the pulse); no-flow is still cut by the cycle
+  within ~5 s (sim L02/L03 unchanged: 5.1 s / 11.1 s heater on);
+- the test also passes on an AVERAGE rise >= 0.10 C (pulse start +10 s to pulse end +8 s);
+  replayed real pulses: 5 Dec +0.20 C, 14 Dec (45 s) +0.09 C;
+- "no heat response" gets the same single retest as "did not settle" (sim L14); a dead element
+  still locks out after the retest (L06);
+- the fault reason shows the measured average rise, the event log shows peak and average on a
+  retest, and the fault card lists causes that match the actual reason (web test).
+The external ADC (already supported, disabled until fitted) remains the real cure for probe wobble;
+fit it only if these trips continue.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
