@@ -171,6 +171,13 @@ static constexpr float TEMP_DIFF_FAULT_C   = 2.50f;
 
 // How long disagreement must exist before some faults trip.
 static constexpr uint32_t TEMP_DIFF_FAULT_DELAY_MS = 10000;
+// V0.9.4m (25 Dec): with the pump off each probe only sees the still water in its own pipe, and
+// on a cold morning they drift apart (22.2 vs 25.9 C) - that tripped Sn and blocked the day's
+// heating. The 2.5 C disagreement fault now only counts after 2 min of circulation. A gross split
+// (>= 8 C, a failed or detached probe) still trips at any time. The heater cannot run without
+// flow, and the 1.5 C heater inhibit is unchanged.
+static constexpr uint32_t TEMP_DIFF_CIRCULATION_MS = 120000;
+static constexpr float TEMP_DIFF_GROSS_C = 8.0f;
 
 // ============================================================
 // FLOW / RATE OF RISE PROTECTION
@@ -1607,7 +1614,9 @@ bool temperatureSystemHealthy()
 
     uint32_t now = millis();
 
-    if (spa.tempDifference >= TEMP_DIFF_FAULT_C)
+    const bool diffCounts = spa.tempDifference >= TEMP_DIFF_GROSS_C ||
+        (spa.tempDifference >= TEMP_DIFF_FAULT_C && pumpRunningMs(now) >= TEMP_DIFF_CIRCULATION_MS);
+    if (diffCounts)
     {
         if (spa.tempDisagreementStartedMs == 0)
             spa.tempDisagreementStartedMs = now;

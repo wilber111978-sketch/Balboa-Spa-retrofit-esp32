@@ -327,5 +327,15 @@ so a single-peak 0.15 C limit could not always tell heat from wobble. Changes:
 The external ADC (already supported, disabled until fitted) remains the real cure for probe wobble;
 fit it only if these trips continue.
 
+**Probe disagreement ignores still water (V0.9.4m):** found in use on 25 Dec 2026, 07:50 (17 C and
+raining): "Heater sensors disagree" (Sn) tripped with probes at 22.2 / 25.9 C and blocked the day's
+heating until reset. With the pump off each probe only sees the still water in its own pipe, and on
+a cold morning they drift apart. The 2.5 C / 10 s disagreement fault now only counts after 2 min of
+continuous circulation (`TEMP_DIFF_CIRCULATION_MS`); a gross split of 8 C or more (failed or
+detached probe) still trips at any time (`TEMP_DIFF_GROSS_C`). The heater cannot run without flow,
+and the 1.5 C heater inhibit is unchanged. Sim Y08 (3.7 C still-water split, then heating) passes
+and fails on the old code; Y09 (split persists with flow) still faults ~2 min after the pump starts;
+baseline `disagreement` updated; freeze one-probe test (26 C split) still faults at once.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

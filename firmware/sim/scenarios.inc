@@ -43,6 +43,16 @@ void defineScenarios(){
  S.push_back({"Y04-solar-priority-week-mild-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});
+ // V0.9.4m (25 Dec): cold morning, pump off: still water left the probes 3.7 C apart and the Sn
+ // fault blocked the day's heating. With circulation they agree again within a minute.
+ S.push_back({"Y08-cold-still-water-split-no-fault", 2*H_, 0.1, []{P.Ttub=24;},
+  {AT(10*MIN_, P.sA={4,-3.7}), AT(20*MIN_, heatManual(38)), AT(20*MIN_+45, P.sA={0,0})},
+  []{return expect(!seen(FaultCode::TEMP_DISAGREE)&&M.maxTub>25.0, F("3.7 C split while still: Sn fault %d; tub reached %.2f", seen(FaultCode::TEMP_DISAGREE), M.maxTub));}});
+ // ...but a split that stays with water circulating is still a fault.
+ S.push_back({"Y09-split-persists-circulating-faults", 1*H_, 0.1, []{P.Ttub=24;},
+  {AT(10*MIN_, P.sA={4,-3.7}), AT(20*MIN_, heatManual(38))},
+  []{return expect(seen(FaultCode::TEMP_DISAGREE)&&M.faultFirstT[7]>20*MIN_+120&&M.faultFirstT[7]<20*MIN_+200,
+     F("split persists with flow: Sn at %.0fs (heat demand at %.0fs)", M.faultFirstT[7], (double)(20*MIN_)));}});
  // V0.9.4: 4 Dec false 'dr' trip. Probe noise flickers (0.6-0.8 C for 0.5-1 s, every 7 minutes; the
  // old per-sample check tripped on any one of them) while heating with full flow must NOT trip the no-flow check.
  S.push_back({"Y07-probe-flicker-while-heating-no-trip", 3*H_, 0.1, []{P.Ttub=34;},
