@@ -41,6 +41,14 @@ void defineScenarios(){
   {AT(1, heatManual(38)), AT(400, P.heaterOpen=true), AT(600, P.heaterOpen=false)},
   []{return expect(M.livePassed&&!M.firstFaultCode&&M.livePassT>800,
      F("no heat on first pulse: retested and passed=%d at %.0fs; faults %d", M.livePassed, M.livePassT, M.firstFaultCode));}});
+ // V0.9.4n (26 Dec): "A/B difference too large" needs 2.5 s (five readings) out of range.
+ S.push_back({"L15-brief-ab-glitch-while-heating-no-trip", 40*MIN_, 0.1, []{P.Ttub=30;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(1200, P.sA={4,-4.0}), AT(1201, P.sA={0,0})},
+  []{return expect(M.livePassed&&!seen(FaultCode::FLOW_SUSPECT), F("1 s probe glitch while heating: passed=%d, dr fault %d", M.livePassed, seen(FaultCode::FLOW_SUSPECT)));}});
+ S.push_back({"L16-sustained-ab-split-while-heating-trips", 40*MIN_, 0.1, []{P.Ttub=30;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(1200, P.sA={4,-1.6})},
+  []{return expect(seen(FaultCode::FLOW_SUSPECT)&&strstr(faultDetail,"A/B difference")!=nullptr&&M.faultFirstT[10]>1200&&M.faultFirstT[10]<1210,
+     F("sustained ~1.35 C split while heating: dr at %.1fs (split at 1200s): %s", M.faultFirstT[10], faultDetail));}});
  S.push_back({"L07-jets-high-blocks-heater", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38)), AT(60, cmd("high"))},
   []{return expect(cleanInv(),F("jets on HIGH during qualification: %s; heater on %.1fs", inv().c_str(), M.heaterOn));}});

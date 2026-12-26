@@ -9,7 +9,11 @@ namespace m7 {
 constexpr uint32_t circulationMs = 180000; // Owner's preheat circulation target.
 constexpr uint32_t observationMs = 90000;   // Heater-off observation in the M7 guide.
 constexpr uint32_t baselineAverageMs = 10000; // V0.9.3: baseline = mean of last 10 s of circulation.
-constexpr float settleSmoothingS = 5.0f;      // V0.9.4k: settle check uses ~5 s smoothed readings (probe wobble ~0.1 C)
+constexpr float settleSmoothingS = 5.0f;
+// V0.9.4n (26 Dec): "A/B difference too large" tripped on the first reading over 1.2 C. It now
+// needs 2.5 s continuously out of range - five 500 ms probe readings in a row - so an air bubble
+// or a bad read cannot lock the spa out. No-flow is still cut by the rate/rise checks.
+constexpr uint32_t excessDifferenceHoldMs = 2500;      // V0.9.4k: settle check uses ~5 s smoothed readings (probe wobble ~0.1 C)
 constexpr uint32_t invalidToleranceMs = 10000; // V0.9.3: while heating, ride through late readings this long.
 
 enum class Phase { Idle, Circulating, Pulse, Observing, Passed, Failed };
@@ -81,6 +85,7 @@ public:
         meanCount_ = 0;
         recoveryInRange_ = false;
         smoothInit_ = false;
+        excessDifferenceSince_ = 0;
         sampleOk_ = true;
         invalidSince_ = 0;
         baselineSumAC_ = baselineSumBC_ = 0;
@@ -138,7 +143,11 @@ public:
             transition(Phase::Pulse, sample.timeMs);
             return;
         }
-        if (differenceC > limits_.maxDifferenceC) return fail(Failure::ExcessDifference);
+        if (differenceC > limits_.maxDifferenceC) {
+            if (!excessDifferenceSince_) excessDifferenceSince_ = sample.timeMs ? sample.timeMs : 1;
+            else if (sample.timeMs - excessDifferenceSince_ >= excessDifferenceHoldMs)
+                return fail(Failure::ExcessDifference);
+        } else excessDifferenceSince_ = 0;
         if (phase_ == Phase::Passed) return;
 
         const float aRiseC = sample.aC - baselineAC_;
@@ -231,6 +240,7 @@ private:
     float recoveryMinAC_ = 0;
     float recoveryMinBC_ = 0;
     bool smoothInit_ = false;
+    uint32_t excessDifferenceSince_ = 0;
     uint32_t smoothLast_ = 0;
     float smoothAC_ = 0;
     float smoothBC_ = 0;

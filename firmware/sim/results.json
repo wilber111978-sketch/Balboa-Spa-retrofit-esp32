@@ -1178,6 +1178,82 @@
   "fuse": false
  },
  {
+  "scenario": "L15-brief-ab-glitch-while-heating-no-trip",
+  "verdict": "PASS: 1 s probe glitch while heating: passed=1, dr fault 0",
+  "inv": {
+   "lowHigh": 0,
+   "heatNoLow": 0,
+   "heatHigh": 0,
+   "loadBreak": 0,
+   "chatter": 0,
+   "uvNoPump_s": 0.0,
+   "uvDuring24VSag_s": 0.0,
+   "heatDuringPriming_s": 0.0
+  },
+  "tub": [
+   30.0,
+   30.09,
+   30.0,
+   30.09
+  ],
+  "maxHeater": 30.6,
+  "dry_s": 0.0,
+  "heaterOn_h": 0.02,
+  "low_h": 0.67,
+  "high_min": 0.0,
+  "uv_h": 0.67,
+  "pumpStarts": 1,
+  "safetyOps": 2,
+  "ssrOps": 2,
+  "maxAmps": 11.03,
+  "over10A_min": 1.3,
+  "maxDispErr": 0.89,
+  "lightDesync_s": 0.0,
+  "faults": "",
+  "lockout": false,
+  "flags": "P",
+  "hl": false,
+  "fuse": false
+ },
+ {
+  "scenario": "L16-sustained-ab-split-while-heating-trips",
+  "verdict": "PASS: sustained ~1.35 C split while heating: dr at 1206.3s (split at 1200s): M7 while heating: A/B difference too large",
+  "inv": {
+   "lowHigh": 0,
+   "heatNoLow": 0,
+   "heatHigh": 0,
+   "loadBreak": 0,
+   "chatter": 0,
+   "uvNoPump_s": 0.0,
+   "uvDuring24VSag_s": 0.0,
+   "heatDuringPriming_s": 0.0
+  },
+  "tub": [
+   30.0,
+   30.04,
+   30.0,
+   30.06
+  ],
+  "maxHeater": 30.6,
+  "dry_s": 0.0,
+  "heaterOn_h": 0.02,
+  "low_h": 0.33,
+  "high_min": 0.0,
+  "uv_h": 0.33,
+  "pumpStarts": 1,
+  "safetyOps": 2,
+  "ssrOps": 2,
+  "maxAmps": 11.03,
+  "over10A_min": 1.3,
+  "maxDispErr": 0.94,
+  "lightDesync_s": 0.0,
+  "faults": "10@1206s",
+  "lockout": true,
+  "flags": "PL",
+  "hl": false,
+  "fuse": false
+ },
+ {
   "scenario": "N01-heatup-manual-30to38",
   "verdict": "PASS: final 36.89 max 37.98 heater 3.64h; inv lowHigh=0 heatNoLow=0 heatHigh=0 chatter=0 uvNoPump=0.0s heatPriming=0.0s",
   "inv": {

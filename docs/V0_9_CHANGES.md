@@ -337,5 +337,14 @@ and the 1.5 C heater inhibit is unchanged. Sim Y08 (3.7 C still-water split, the
 and fails on the old code; Y09 (split persists with flow) still faults ~2 min after the pump starts;
 baseline `disagreement` updated; freeze one-probe test (26 C split) still faults at once.
 
+**A/B difference check needs five readings (V0.9.4n):** found in use on 26 Dec 2026, 11:41 (cold,
+wet day): "M7 while heating: A/B difference too large" locked out with A 25.0 / B 26.2 C. The check
+tripped on the first reading over 1.2 C. It now needs the split continuously for 2.5 s (five 500 ms
+readings in a row; `m7::excessDifferenceHoldMs`), so an air bubble or bad read cannot lock the spa
+out. Sim L15 (1 s probe glitch while heating) passes and fails on the old code; L16 (sustained
+~1.35 C split) still trips ~6 s after it starts; no-flow cut times unchanged (L02 5.1 s, L03 11.1 s).
+Note: on both 25 and 26 Dec probe A (heater outlet) read LOW on a cold day, which heating cannot
+cause - check probe A's clamp, contact and insulation when the panel is next off.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
