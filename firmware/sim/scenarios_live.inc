@@ -49,6 +49,12 @@ void defineScenarios(){
   {AT(1, heatManual(38)), AT(1200, P.sA={4,-1.6})},
   []{return expect(seen(FaultCode::FLOW_SUSPECT)&&strstr(faultDetail,"A/B difference")!=nullptr&&M.faultFirstT[10]>1200&&M.faultFirstT[10]<1210,
      F("sustained ~1.35 C split while heating: dr at %.1fs (split at 1200s): %s", M.faultFirstT[10], faultDetail));}});
+ // V0.9.4s (27 Dec): one bad probe reading during the "heat with SSR off" check (end of circulation
+ // ~358-420 s, and contactor settle after the pass at 585 s) must not lock out.
+ S.push_back({"L19-probe-glitch-during-ssr-proof-no-trip", 20*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
+  {AT(1, heatManual(38)), AT(385, P.sA={4,1.5}), AT(386, P.sA={0,0}), AT(600, P.sB={4,1.5}), AT(601, P.sB={0,0})},
+  []{return expect(M.livePassed&&!seen(FaultCode::HEATER_SSR_SUSPECT)&&!M.firstFaultCode,
+     F("1 s probe glitches during both SSR-off checks: passed=%d SSR-suspect %d first fault %d", M.livePassed, seen(FaultCode::HEATER_SSR_SUSPECT), M.firstFaultCode));}});
  S.push_back({"L07-jets-high-blocks-heater", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38)), AT(60, cmd("high"))},
   []{return expect(cleanInv(),F("jets on HIGH during qualification: %s; heater on %.1fs", inv().c_str(), M.heaterOn));}});

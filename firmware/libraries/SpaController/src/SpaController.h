@@ -1965,8 +1965,13 @@ void monitorHeaterTemperatures()
 }
 
 #if SPA_LIVE_M7
+// V0.9.4s: the M7 "heat with SSR off" proof uses 2 s readings averaged (see M7HeaterCycle.h), so
+// its limit is set for averages: wobble on 27 Dec recordings averaged <= 0.11 C, a heater actually
+// on raises the gap 0.15-0.25 C within a minute. 60 s window so a stuck SSR has time to show.
+static constexpr uint32_t M7_SSR_PROOF_MS = SPA_BENCH_DEMO ? 1000UL : 60000UL;
+static constexpr float M7_SSR_PROOF_RISE_C = 0.15f;
 static m7::HeaterCycle liveM7Cycle(SPA_M7_COMMISSIONING_LIMITS,
-                                 SSR_PROOF_MS, HEATER_CONTACTOR_SETTLE_MS, SSR_PROOF_RISE_C);
+                                 M7_SSR_PROOF_MS, HEATER_CONTACTOR_SETTLE_MS, M7_SSR_PROOF_RISE_C);
 
 static void processLiveM7()
 {
@@ -2023,10 +2028,10 @@ static void processLiveM7()
     }
     if (output.fault != m7::Shutdown::None) {
         if (output.fault == m7::Shutdown::UnexpectedHeat) {   // V0.9.4r: record what the proof saw
-            snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off (gap %.2f->%.2f C)",
+            snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off (avg gap %.2f->%.2f C)",
                      liveM7Cycle.proofTripBaselineC(), liveM7Cycle.proofTripGapC());
-            char line[128];
-            snprintf(line, sizeof line, "M7 SSR-off proof (%s): A/B gap %.2f -> %.2f C, A %.2f B %.2f, SSR off %lus",
+            char line[176];
+            snprintf(line, sizeof line, "M7 SSR-off proof (%s): 10 s avg A/B gap %.2f -> 5 readings avg %.2f C, A %.2f B %.2f, SSR off %lus",
                      liveM7Cycle.proofTripWhileHeating() ? "contactor settle after pass" : "end of circulation",
                      liveM7Cycle.proofTripBaselineC(), liveM7Cycle.proofTripGapC(), tempA.filteredC, tempB.filteredC,
                      (unsigned long)(lastSSRoffMs ? (now - lastSSRoffMs) / 1000UL : 0));

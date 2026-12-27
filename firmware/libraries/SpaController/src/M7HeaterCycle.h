@@ -82,15 +82,14 @@ public:
 
         if (current == Phase::Circulating || (previous == Phase::Circulating && current == Phase::Pulse)) {
             if (sample.timeMs - started_ < circulationMs - proofMs_ - maxSampleGapMs_) return {};
-            const float difference = absoluteDifference(sample);
             if (!proofStarted_) {
                 if (current == Phase::Pulse) return {false, false, Shutdown::Qualification};
                 proofStarted_ = true;
                 proofAt_ = sample.timeMs;
-                proofBaselineDifference_ = difference;
+                proofReset();
             }
-            if (difference - proofBaselineDifference_ >= proofRiseC_) {
-                proofTripBaselineC_ = proofBaselineDifference_; proofTripGapC_ = difference; proofTripWhileHeating_ = false;
+            if (proofStep(sample)) {
+                proofTripWhileHeating_ = false;
                 fault_ = Shutdown::UnexpectedHeat;
                 return {false, false, fault_};
             }
@@ -105,12 +104,11 @@ public:
             if (!normalContactorStarted_) {
                 normalContactorStarted_ = true;
                 normalContactorAt_ = sample.timeMs;
-                normalBaselineDifference_ = absoluteDifference(sample);
+                proofReset();
             }
             const uint32_t settleMs = proofMs_ > contactorSettleMs_ ? proofMs_ : contactorSettleMs_;
-            if (sample.timeMs - normalContactorAt_ <= settleMs &&
-                absoluteDifference(sample) - normalBaselineDifference_ >= proofRiseC_) {
-                proofTripBaselineC_ = normalBaselineDifference_; proofTripGapC_ = absoluteDifference(sample); proofTripWhileHeating_ = true;
+            if (sample.timeMs - normalContactorAt_ <= settleMs && proofStep(sample)) {
+                proofTripWhileHeating_ = true;
                 fault_ = Shutdown::UnexpectedHeat;
                 return {false, false, fault_};
             }
@@ -120,6 +118,37 @@ public:
     }
 
 private:
+    // V0.9.4s (27 Dec): the "heat with SSR off" proof no longer compares one reading with one
+    // reading. It reads the A/B gap every 2 s; the first 5 readings (10 s) are averaged as the
+    // baseline, and it trips only when 5 readings in a row (10 s) are >= proofRiseC above it.
+    static constexpr uint32_t proofIntervalMs = 2000;
+    static constexpr uint8_t proofBaselineReadings = 5, proofTripReadings = 5;
+    constexpr void proofReset()
+    {
+        proofReadAt_ = 0; proofBaseCount_ = 0; proofBaseSum_ = 0; proofBase_ = 0;
+        proofOverCount_ = 0; proofOverSum_ = 0;
+    }
+    constexpr bool proofStep(Sample sample)
+    {
+        if (proofReadAt_ && sample.timeMs - proofReadAt_ < proofIntervalMs) return false;
+        proofReadAt_ = sample.timeMs ? sample.timeMs : 1;
+        const float gap = absoluteDifference(sample);
+        if (proofBaseCount_ < proofBaselineReadings) {
+            proofBaseSum_ += gap;
+            if (++proofBaseCount_ == proofBaselineReadings) proofBase_ = proofBaseSum_ / proofBaselineReadings;
+            return false;
+        }
+        if (gap - proofBase_ >= proofRiseC_) {
+            proofOverSum_ += gap;
+            if (++proofOverCount_ >= proofTripReadings) {
+                proofTripBaselineC_ = proofBase_;
+                proofTripGapC_ = proofOverSum_ / proofOverCount_;
+                return true;
+            }
+        } else { proofOverCount_ = 0; proofOverSum_ = 0; }
+        return false;
+    }
+
     static constexpr float absoluteDifference(Sample sample)
     {
         return sample.aC >= sample.bC ? sample.aC - sample.bC : sample.bC - sample.aC;
@@ -139,6 +168,12 @@ private:
     uint32_t proofAt_ = 0;
     uint32_t normalContactorAt_ = 0;
     float proofBaselineDifference_ = 0;
+    uint32_t proofReadAt_ = 0;
+    uint8_t proofBaseCount_ = 0;
+    float proofBaseSum_ = 0;
+    float proofBase_ = 0;
+    uint8_t proofOverCount_ = 0;
+    float proofOverSum_ = 0;
     float proofTripBaselineC_ = 0;
     float proofTripGapC_ = 0;
     bool proofTripWhileHeating_ = false;

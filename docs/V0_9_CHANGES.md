@@ -389,5 +389,16 @@ to be re-set from logged data. This version changes no behaviour; it records:
   A/B split, ...) and water, target, A and B.
 Sim L04 checks the reason and both log lines.
 
+**"Heat with SSR off" proof uses sets of readings (V0.9.4s):** follows the 27 Dec 15:01 lockout. The
+M7 proof (contactor closed, SSR off; end of circulation and contactor settle after the pass) compared
+one reading of the A/B gap with one starting reading and tripped on a 0.3 C rise. It now reads the
+gap every 2 s, averages the first 5 readings (10 s) as the baseline, and trips only when 5 readings in
+a row (10 s) are >= 0.15 C above it, within a 60 s window (`M7_SSR_PROOF_MS`, `M7_SSR_PROOF_RISE_C`;
+the Main-build SSR proof keeps its own 30 s / 0.3 C with persistence). Limits from the recordings:
+averaged wobble with the heater off <= 0.11 C; a heater actually on raises the gap 0.15-0.25 C within
+a minute, which the old 0.3 C single-reading test might never have caught. Heating now starts 30 s
+later after the test. Sim: L19 (1 s probe glitch during both proofs) passes and fails on the old code;
+L04 (shorted SSR) still caught at 377 s, heater on 18.9 s, heater body 34.5 C; C01 unchanged.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
