@@ -346,5 +346,17 @@ out. Sim L15 (1 s probe glitch while heating) passes and fails on the old code; 
 Note: on both 25 and 26 Dec probe A (heater outlet) read LOW on a cold day, which heating cannot
 cause - check probe A's clamp, contact and insulation when the panel is next off.
 
+**Purge vs jets timeout, and falling probes in the no-flow check (V0.9.4o):** found in use on 27 Dec
+2026 (cool morning):
+- the no-flow check tripped on "Rate check (2 s): A -0.11 B 0.13 C/s". A falling probe is never
+  evidence of heat, so each probe's 2 s rate now counts as 0 when falling before the difference is
+  taken (moving water of mixed temperature no longer reads as 0.24 C/s). Sim Y10 passes and fails on
+  the old code; real no-flow unchanged (F02 trips 3 s after flow stops, F04 at 275 s);
+- during the 30 s HIGH purge before the retry, the 20 min jets auto-timeout saw HIGH with a stale
+  start time and requested OFF; the purge requested HIGH again in the same pass, every 250 ms. The
+  relays stayed on (both requests land before the relays update), but the log filled with ~360
+  lines and pushed out the earlier history. The jets timeout now ignores a purge. Baseline
+  `flow-retry-late` (purge >20 min after start-up) passes and fails on the old code.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

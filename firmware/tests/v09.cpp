@@ -59,6 +59,13 @@ int main(int argc,char**argv){
    demoTempA=demoTempB=35.0;run(1000);require(!spa.heaterSSR,"stops at 35 C, not setpoint");}
  else if(test=="floor-not-above"){executeCommand("heatmode solar");executeCommand("clock 20:00");demoTempA=demoTempB=34.5;run(31*MIN);require(!floorHeatNeeded&&!spa.heaterSSR,"34.5 C inside floor hysteresis: no heat");}
  else if(test=="floor-window-setpoint"){executeCommand("heatmode solar");executeCommand("clock 11:00");executeCommand("ready");demoTempA=demoTempB=36;run(15000);require(spa.heaterSSR,"inside window heats to setpoint");}
+ else if(test=="flow-retry-late"){   // V0.9.4o (27 Dec): purge more than 20 min after start-up
+   run(25UL*60UL*1000UL);executeCommand("heatmode manual");executeCommand("ready");run(15000);require(spa.heaterSSR,"heating");demoTempA=demoTempB=37;run(500);
+   require(spa.fault==FaultCode::RAPID_TEMP_RISE,"trip");demoTempA=demoTempB=36;run(FLOW_RETRY_DELAY_MS);run(1000);
+   require(pins[42],"purge HIGH");int drops=0;bool was=pins[42];
+   while((int32_t)(purgeUntilMs-millis())>500){run(100);if(pins[42]!=was){drops++;was=pins[42];}}
+   require(drops==0,"HIGH relay steady for the whole purge");
+   require(std::string(eventsText().c_str()).find("JETS AUTO TIMEOUT")==std::string::npos,"jets timeout does not fight the purge (log flooded every 250 ms)");run(5000);require(!pins[42],"purge ends");}
  else if(test=="flow-retry"){executeCommand("heatmode manual");executeCommand("ready");run(15000);require(spa.heaterSSR,"heating");demoTempA=demoTempB=37;run(500);
    require(spa.fault==FaultCode::RAPID_TEMP_RISE&&!spa.lockedOut&&!pins[2],"trip 1: pump off, retry pending");demoTempA=demoTempB=36;run(FLOW_RETRY_DELAY_MS);run(2000);
    require(spa.fault==FaultCode::NONE&&pins[42],"retry: HIGH purge");run(FLOW_PURGE_MS);run(3000);require(!pins[42]&&afterUseRemainingMs==0,"purge ends, no after-use");}

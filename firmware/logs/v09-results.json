@@ -157,6 +157,12 @@
   },
   {
     "build": "Demo",
+    "case": "flow-retry-late",
+    "passed": true,
+    "output": "PASS 1 flow-retry-late\n"
+  },
+  {
+    "build": "Demo",
     "case": "flow-latch",
     "passed": true,
     "output": "PASS 1 flow-latch\n"

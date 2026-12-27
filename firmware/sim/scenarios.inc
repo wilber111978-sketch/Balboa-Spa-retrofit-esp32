@@ -43,6 +43,11 @@ void defineScenarios(){
  S.push_back({"Y04-solar-priority-week-mild-energy", 7*24*H_, 0.2, []{P.Ttub=36;P.profile=true;P.dayAmb=24;P.nightAmb=14;P.sunPeak=300;P.startMin=0;},
   {AT(1, heatSolar(38))},
   []{return expect(cleanInv()&&!M.firstFaultCode, F("comparison: night heater %.0fs (%.2f kWh) pump %.1fh; tub min %.2f; reached 38 on %d/%d days; heater %.1fh", M.nightHeat, M.nightHeat/3600*1.5, M.nightPump/3600, M.minTub, M.daysAtTarget, M.days, M.heaterOn/3600));}});
+ // V0.9.4o (27 Dec): 'dr' tripped on A -0.11 / B +0.13 C/s - a falling probe is never evidence of
+ // heat, so it now counts as 0 in the rate difference.
+ S.push_back({"Y10-probes-move-opposite-while-heating-no-trip", 2*H_, 0.1, []{P.Ttub=24;},
+  {AT(1, heatManual(38)), AT(40*MIN_+0.5, (P.sA={4,-0.055}, P.sB={4,0.065})), AT(40*MIN_+1.0, (P.sA={4,-0.110}, P.sB={4,0.130})), AT(40*MIN_+1.5, (P.sA={4,-0.165}, P.sB={4,0.195})), AT(40*MIN_+2.0, (P.sA={4,-0.220}, P.sB={4,0.260})), AT(40*MIN_+2.5, (P.sA={4,-0.275}, P.sB={4,0.325})), AT(40*MIN_+3.0, (P.sA={4,-0.330}, P.sB={4,0.390})), AT(40*MIN_+3.5, (P.sA={4,-0.385}, P.sB={4,0.455})), AT(40*MIN_+4.0, (P.sA={4,-0.440}, P.sB={4,0.520})), AT(40*MIN_+4.5, (P.sA={4,-0.385}, P.sB={4,0.455})), AT(40*MIN_+5.0, (P.sA={4,-0.330}, P.sB={4,0.390})), AT(40*MIN_+5.5, (P.sA={4,-0.275}, P.sB={4,0.325})), AT(40*MIN_+6.0, (P.sA={4,-0.220}, P.sB={4,0.260})), AT(40*MIN_+6.5, (P.sA={4,-0.165}, P.sB={4,0.195})), AT(40*MIN_+7.0, (P.sA={4,-0.110}, P.sB={4,0.130})), AT(40*MIN_+7.5, (P.sA={4,-0.055}, P.sB={4,0.065})), AT(40*MIN_+8.0, (P.sA={4,-0.000}, P.sB={4,0.000}))},
+  []{return expect(!seen(FaultCode::RAPID_TEMP_RISE), F("A falling 0.11 / B rising 0.13 C/s for 4 s while heating: dr fault %d", seen(FaultCode::RAPID_TEMP_RISE)));}});
  // V0.9.4m (25 Dec): cold morning, pump off: still water left the probes 3.7 C apart and the Sn
  // fault blocked the day's heating. With circulation they agree again within a minute.
  S.push_back({"Y08-cold-still-water-split-no-fault", 2*H_, 0.1, []{P.Ttub=24;},

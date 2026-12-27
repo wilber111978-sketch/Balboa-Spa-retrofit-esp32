@@ -932,7 +932,10 @@ void processCombinedCirculation() {
         saveRuntime();
         logEvent("AFTER USE CIRCULATION REQUESTED");
     }
-    if (spa.actualPump == PumpMode::HIGH_SPEED &&
+    // V0.9.4o (27 Dec): the jets timeout must not act during a purge. jetsStartMs is not set for a
+    // purge, so the stale value timed out, switched OFF, and the purge switched HIGH again every
+    // 250 ms for 30 s (relay chatter).
+    if (spa.actualPump == PumpMode::HIGH_SPEED && !purgeActive &&
         now - jetsStartMs >= JETS_TIMEOUT_MS) {
         requestPumpMode(PumpMode::OFF);
         logEvent("JETS AUTO TIMEOUT");
@@ -1919,7 +1922,11 @@ void monitorHeaterTemperatures()
         millis() - spa.heaterStartedMs >= RATE_MONITOR_DELAY_MS)
     {
         // V0.9.4: 2 s window slopes, held RISE_PERSIST_FLOW_MS (was: one sample tripped)
-        float rateDifference = fabs(tempA.windowRateCPerSec - tempB.windowRateCPerSec);
+        // V0.9.4o (27 Dec): only a RISING probe is evidence of heat. A falling probe counts as 0,
+        // so moving water of mixed temperature (A -0.11, B +0.13 C/s) no longer reads as 0.24.
+        const float riseA = tempA.windowRateCPerSec > 0 ? tempA.windowRateCPerSec : 0.0f;
+        const float riseB = tempB.windowRateCPerSec > 0 ? tempB.windowRateCPerSec : 0.0f;
+        float rateDifference = fabs(riseA - riseB);
         bool rising = tempA.windowRateCPerSec > FLOW_WINDOW_SINGLE_RISE_C_SEC ||
             tempB.windowRateCPerSec > FLOW_WINDOW_SINGLE_RISE_C_SEC ||
             rateDifference > FLOW_WINDOW_DIFFERENCE_C_SEC;
