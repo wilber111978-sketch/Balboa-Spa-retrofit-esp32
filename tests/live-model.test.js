@@ -27,3 +27,19 @@ test('V0.9.4l heater-test fault card gives causes for the actual reason', async 
   assert.ok(reasonCauses('M7 heater test: did not settle after pulse').some(c => /wobble/.test(c)));
   assert.equal(reasonCauses(''), null);
 });
+
+test('V0.9.4q Home says when the spa will not heat, with the action', async () => {
+  const {heatBlockBanners} = await import('../firmware/data/views.js');
+  const base = {offline:false, busy:false, state:{fault:{active:false}, mode:{service:false}, heater:{restart_hold:true, auto_resume_note:'Held: 2 automatic resumes already without a clean day'}, v09:{}}};
+  const html = heatBlockBanners(base);
+  assert.match(html, /Not heating · heater on hold after a restart/);
+  assert.match(html, /2 automatic resumes already without a clean day/);
+  assert.match(html, /data-action="heater-restart-ack"/);
+  const priming = heatBlockBanners({...base, state:{...base.state, heater:{restart_hold:true, auto_resume_note:''}, v09:{priming:true}}});
+  assert.match(priming, /Priming is running/); assert.match(priming, /disabled/);
+  assert.match(heatBlockBanners({...base, state:{...base.state, heater:{restart_hold:false}, v09:{no_flow_retry:true}}}), /no-flow check tripped/);
+  assert.match(heatBlockBanners({...base, state:{...base.state, heater:{restart_hold:false}, v09:{sensor_mismatch:true}}}), /probes disagree/);
+  assert.equal(heatBlockBanners({...base, state:{...base.state, heater:{restart_hold:false}, v09:{}}}), '');
+  assert.equal(heatBlockBanners({...base, state:{...base.state, fault:{active:true}}}), '', 'an active fault already has its own banner');
+  assert.equal(heatBlockBanners({...base, offline:true}), '');
+});

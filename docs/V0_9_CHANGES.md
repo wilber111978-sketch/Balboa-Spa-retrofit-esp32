@@ -368,5 +368,12 @@ resumes; the note reads "Resumed after a planned restart". Acknowledging the hol
 the allowance. Live test `auto-resume` extended. Also restored `internal_code` in fault JSON, which
 a V0.9.4k comment had swallowed (nothing read it).
 
+**Home says when the spa won't heat (V0.9.4q):** found in use on 27 Dec 2026: the heater sat in
+restart hold for hours with nothing on the Home page (no fault, so no banner; the restart card is on
+another page). New banners, shown on every page including Home, when heating is blocked without an
+active fault: "heater on hold after a restart" (with the reason from auto-resume and an Acknowledge
+button), "no-flow check tripped" (retries by itself) and "temperature probes disagree". Hidden when
+offline, in Service Mode (own banner) or with an active fault (own banner). Web test added.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
