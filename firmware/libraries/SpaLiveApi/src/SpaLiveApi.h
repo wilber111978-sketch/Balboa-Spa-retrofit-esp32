@@ -93,7 +93,13 @@ static constexpr uint32_t AUTO_RESUME_SETTLE_MS = 60000UL;  // after boot, befor
 static constexpr uint32_t AUTO_RESUME_GIVE_UP_MS = 15UL*60UL*1000UL;
 bool autoResumeEnabled=true,autoResumeDecided=false,autoResumeBootCaptured=false;
 uint8_t autoResumeStreak=0;float autoResumeBootMaxC=NAN;char autoResumeNote[96]="";
-void autoResumeLoad(){if(prefs.begin("spa",false)){autoResumeEnabled=prefs.getUChar("autores",1)!=0;autoResumeStreak=prefs.getUChar("arstreak",0);prefs.end();}}
+// V0.9.4p (27 Dec): a firmware upload or the dashboard Restart button is a PLANNED restart. It still
+// sets the restart hold and runs every safety check, but it neither needs nor uses one of the two
+// automatic resumes, which are for power cuts and trips (3 uploads in 2 days had used them up).
+bool autoResumePlanned=false;
+void autoResumeMarkPlanned(){if(prefs.begin("spa",false)){prefs.putUChar("arplan",1);prefs.end();}}
+void autoResumeLoad(){if(prefs.begin("spa",false)){autoResumeEnabled=prefs.getUChar("autores",1)!=0;autoResumeStreak=prefs.getUChar("arstreak",0);
+    autoResumePlanned=prefs.getUChar("arplan",0)!=0;if(autoResumePlanned)prefs.putUChar("arplan",0);prefs.end();}}
 bool autoResumeSave(){if(!prefs.begin("spa",false))return false;bool ok=prefs.putUChar("autores",autoResumeEnabled?1:0)==1&&prefs.putUChar("arstreak",autoResumeStreak)==1;prefs.end();return ok;}
 void autoResumeHold(const char*why){autoResumeDecided=true;snprintf(autoResumeNote,sizeof autoResumeNote,"Held: %s",why);
     std::string t=std::string("Auto-resume held: ")+why+". Acknowledge in Settings when checked.";liveRecord("HEATER_AUTO_RESUME_HELD",t.c_str());}
@@ -108,13 +114,13 @@ void autoResumeLoop(){
     if(resetReason!=ESP_RST_POWERON&&resetReason!=ESP_RST_SW){autoResumeHold("restart was not a power cut or deliberate restart");return;}
     if(spa.fault!=FaultCode::NONE){autoResumeHold("a fault is active");return;}
     if(serviceMode)return;   // an upload leaves Service Mode on: decide once it is exited
-    if(autoResumeStreak>=AUTO_RESUME_MAX_STREAK){autoResumeHold("2 automatic resumes already without a clean day");return;}
+    if(!autoResumePlanned&&autoResumeStreak>=AUTO_RESUME_MAX_STREAK){autoResumeHold("2 automatic resumes already without a clean day");return;}
     if(!autoResumeBootCaptured||!aOk||!bOk){if(up>=AUTO_RESUME_GIVE_UP_MS)autoResumeHold("temperature probes not reading normally");return;}
     if(!(autoResumeBootMaxC<AUTO_RESUME_MAX_BOOT_C)){char w[64];snprintf(w,sizeof w,"heater tube read %.1f C at power-up",autoResumeBootMaxC);autoResumeHold(w);return;}
     if(fabsf(tempA.filteredC-tempB.filteredC)>AUTO_RESUME_MAX_SPLIT_C){char w[64];snprintf(w,sizeof w,"probes disagree by %.1f C",fabsf(tempA.filteredC-tempB.filteredC));autoResumeHold(w);return;}
     if(!liveRestartAck()){if(up>=AUTO_RESUME_GIVE_UP_MS)autoResumeHold("controller safety checks not clear");return;}   // retry until then
-    autoResumeDecided=true;autoResumeStreak++;autoResumeSave();
-    snprintf(autoResumeNote,sizeof autoResumeNote,"Resumed automatically (tube %.1f C at power-up)",autoResumeBootMaxC);
+    autoResumeDecided=true;if(!autoResumePlanned){autoResumeStreak++;autoResumeSave();}
+    snprintf(autoResumeNote,sizeof autoResumeNote,autoResumePlanned?"Resumed after a planned restart (tube %.1f C at power-up)":"Resumed automatically (tube %.1f C at power-up)",autoResumeBootMaxC);
     liveRecord("HEATER_AUTO_RESUME",(std::string(autoResumeNote)+"; heater test runs before heating").c_str());
 }
 void liveObserveFault(){if(spa.fault!=liveObservedFault){liveObservedFault=spa.fault;if(spa.fault!=FaultCode::NONE){auto info=liveFaultInfo(spa.fault);
@@ -122,7 +128,8 @@ void liveObserveFault(){if(spa.fault!=liveObservedFault){liveObservedFault=spa.f
     faultDetail[0]=0;}}
 void liveFaultJSON(JsonObject d,FaultCode code,const LiveEvent *record=nullptr){
     auto info=liveFaultInfo(code);d["panel_code"]=info.panel;d["id"]=info.id;d["title"]=info.title;
-    if(record&&record->title!=info.title)d["detail"]=record->title.size()>strlen(info.title)+3?record->title.substr(strlen(info.title)+3):record->title;   // V0.9.4k: why it trippedd["internal_code"]=(uint16_t)code;
+    if(record&&record->title!=info.title)d["detail"]=record->title.size()>strlen(info.title)+3?record->title.substr(strlen(info.title)+3):record->title;   // V0.9.4k: why it tripped
+    d["internal_code"]=(uint16_t)code;
     d["trigger_condition"]=info.trigger;d["probable_causes"].to<JsonArray>().add(info.cause);d["recommended_checks"].to<JsonArray>().add(info.check);
     d["severity"]="FAULT";d["resettable"]=liveInputsSafe();d["retry_count"]=0;
     {uint32_t at=record?record->at:millis();liveTimestamp(d["timestamp"],at);d["uptime_ms"]=at;}d["capture_phase"]="observed after baseline safety processing";
@@ -139,6 +146,7 @@ bool liveMatterPaired=false;
 uint32_t liveRestartAtMs=0;
 bool liveRestartDone=false;   // host tests only
 inline void liveRestartNow(){
+    autoResumeMarkPlanned();   // V0.9.4p
 #if defined(ARDUINO)
     ESP.restart();
 #else
@@ -237,6 +245,7 @@ void liveCommand(const std::string &path){
             liveReply(400,"Expected confirm:true");return;
         }
         if(!liveRestartAck()){liveReply(409,"Finish priming and clear any fault or Service Mode before acknowledging");return;}
+        if(autoResumeStreak){autoResumeStreak=0;autoResumeSave();}   // V0.9.4p: a person checked it
         liveReply(200,"Restart hold acknowledged; other heater checks still apply",true);return;
     }
     if(path=="target"){

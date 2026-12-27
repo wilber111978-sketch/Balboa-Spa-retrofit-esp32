@@ -358,5 +358,15 @@ cause - check probe A's clamp, contact and insulation when the panel is next off
   lines and pushed out the earlier history. The jets timeout now ignores a purge. Baseline
   `flow-retry-late` (purge >20 min after start-up) passes and fails on the old code.
 
+**Planned restarts don't use the auto-resume allowance (V0.9.4p):** found in use on 27 Dec 2026: after
+three firmware uploads in two days the heater stayed in restart hold ("2 automatic resumes already
+without a clean day"), and the streak could not clear because it needs 24 h of uptime. A firmware
+upload (ArduinoOTA onEnd) or the dashboard Restart button now marks the next boot as planned (NVS
+"arplan", read once). A planned restart still sets the hold and runs every check (fault, Service
+Mode, hot tube, probe split, safety checks) but neither needs nor uses one of the two automatic
+resumes; the note reads "Resumed after a planned restart". Acknowledging the hold by hand resets
+the allowance. Live test `auto-resume` extended. Also restored `internal_code` in fault JSON, which
+a V0.9.4k comment had swallowed (nothing read it).
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

@@ -44,6 +44,7 @@ static void listen(void *)
     ArduinoOTA.onStart([] {
         if (ArduinoOTA.getCommand() != U_FLASH) Update.abort();
     });
+    ArduinoOTA.onEnd([] { autoResumeMarkPlanned(); });   // V0.9.4p: the reboot after an upload is planned
     ArduinoOTA.begin();
     const uint32_t started = millis();
     while (millis() - started < listenWindowMs && WiFi.status() == WL_CONNECTED) {

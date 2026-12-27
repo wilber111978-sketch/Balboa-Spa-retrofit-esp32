@@ -51,6 +51,12 @@ int main(int argc,char **argv){std::string test=argc>1?argv[1]:"state";setup();
   {for(auto&ev:liveEvents)ev.id="";}boot(ESP_RST_POWERON,43);settle(70000);require(heaterRestartHold&&held()&&std::string(autoResumeNote).find("43.0")!=std::string::npos,"hot tube at power-up (possible cut-out trip): holds");
   {for(auto&ev:liveEvents)ev.id="";}boot(ESP_RST_TASK_WDT,30);spa.fault=FaultCode::NONE;serviceMode=false;settle(70000);require(heaterRestartHold&&held(),"watchdog restart: holds");
   {for(auto&ev:liveEvents)ev.id="";}autoResumeStreak=2;boot(ESP_RST_POWERON,30);settle(70000);require(heaterRestartHold&&held(),"third resume without a clean day: holds");
+  // V0.9.4p (27 Dec): an upload or dashboard restart is planned - it resumes without using the allowance
+  {for(auto&ev:liveEvents)ev.id="";}autoResumeStreak=2;autoResumeMarkPlanned();autoResumeLoad();require(autoResumePlanned,"planned restart flag read once at boot");
+  autoResumeLoad();require(!autoResumePlanned,"flag is cleared after it is read");autoResumePlanned=true;autoResumeStreak=2;
+  boot(ESP_RST_SW,30);settle(70000);require(!heaterRestartHold&&!held()&&autoResumeStreak==2,"planned restart with 2 resumes used: resumes, allowance unchanged");
+  require(std::string(autoResumeNote).find("planned restart")!=std::string::npos,"note says it was a planned restart");autoResumePlanned=false;
+  autoResumeStreak=2;heaterRestartHold=true;healthy();expectCode(liveHTTP("/api/heater-restart-ack","{\"confirm\":true}",true,true),200);require(autoResumeStreak==0,"acknowledging by hand resets the allowance");
   autoResumeStreak=1;boot(ESP_RST_SW,30);primingActive=true;primingUntilMs=millis()+PRIMING_MS;settle(70000);require(heaterRestartHold,"never during priming");primingActive=false;settle(1000);require(!heaterRestartHold&&autoResumeStreak==2,"deliberate restart resumes after checks");
   autoResumeStreak=0;boot(ESP_RST_SW,30);serviceMode=true;settle(120000);require(heaterRestartHold&&!autoResumeDecided,"after an upload (Service Mode on): waits, does not give up");
   serviceMode=false;settle(1000);require(!heaterRestartHold,"resumes once Service Mode is exited");autoResumeStreak=1;
