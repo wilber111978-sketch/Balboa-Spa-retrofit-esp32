@@ -51,5 +51,12 @@ assert all(r['passed'] for r in actual)
 v09 = json.loads((root / 'logs/v09-results.json').read_text())
 assert len(v09) >= 42 and all(r['passed'] for r in v09), 'V0.9 scenario failure'
 
+# V0.9.4t: getLocalTime(&t, 0) fails at random on ESP32 (zero-length wait loop); never use it on device.
+import glob as _g
+for _f in _g.glob(str(root / 'libraries/*/src/*.h')):
+    for _n, _line in enumerate(Path(_f).read_text().splitlines(), 1):
+        if re.search(r'getLocalTime\([^)]*,\s*0\s*\)', _line.split('//')[0]) and 'host tests' not in _line:
+            raise AssertionError(f"{_f}:{_n}: getLocalTime(..., 0) is unreliable on ESP32 - use spaLocalTime()")
+
 print(f'PASS: relay GPIOs, scheduling constants, heater locks preserved; '
       f'{len(baseline)} baseline + {len(v09)} V0.9 scenarios pass')

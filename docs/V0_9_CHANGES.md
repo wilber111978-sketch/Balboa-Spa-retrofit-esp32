@@ -400,5 +400,14 @@ a minute, which the old 0.3 C single-reading test might never have caught. Heati
 later after the test. Sim: L19 (1 s probe glitch during both proofs) passes and fails on the old code;
 L04 (shorted SSR) still caught at 377 s, heater on 18.9 s, heater body 34.5 C; C01 unchanged.
 
+**Clock read no longer fails at random (V0.9.4t):** found in use on 27 Dec 2026 with the new logging:
+"HEAT CALL OFF: other interlock" then "HEAT CALL ON" 250 ms later, every 2-10 min. Each blip
+restarted the ~6 min heater test, so the spa rarely got to heat. Cause: `getLocalTime(&t, 0)` on
+ESP32 returns false whenever millis() ticks over inside the call (its wait loop runs zero times), so
+the solar schedule briefly saw "no clock" - and by the time the log asked why, the clock read fine.
+`spaClock()` and `liveClockValid()` now read the RTC directly (`spaLocalTime()`: time() + localtime_r,
+valid once SNTP has set it). The invariants check now fails any `getLocalTime(..., 0)` in the
+libraries. This likely also explains the heating restart before the 27 Dec 15:01 proof trip.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

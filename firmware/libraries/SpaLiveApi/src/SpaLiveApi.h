@@ -56,7 +56,7 @@ bool liveInputsSafe(){return configurationValid&&storageHealthy&&(SPA_BENCH_DEMO
     fabs(tempA.filteredC-tempB.filteredC)<TEMP_DIFF_INHIBIT_C&&(!(SPA_BENCH_DEMO||PIN_HIGH_LIMIT_OK>=0)||hardwareHighLimitOK());}
 // V0.9.4: wall-clock time for events. Events keep uptime; once the clock is set (NTP) every event
 // from this boot gets a real UTC timestamp worked back from its uptime. null before the first sync.
-bool liveClockValid(){struct tm t;return getLocalTime(&t,0);}
+bool liveClockValid(){struct tm t;return spaLocalTime(&t);}   // V0.9.4t
 // The boot time is fixed once, at the first valid clock reading, so a logged event keeps the same
 // time on every refresh (recomputing "now minus age" jittered by a second).
 int64_t liveBootEpochMs=0;

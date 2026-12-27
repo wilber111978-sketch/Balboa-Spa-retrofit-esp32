@@ -725,6 +725,21 @@ void setupWatchdog() {
     }
 }
 
+// V0.9.4t (27 Dec): getLocalTime(&t, 0) on ESP32 returns false whenever millis() ticks over inside
+// the call (its wait loop runs zero times), so a few times an hour the clock looked invalid for one
+// pass. In Solar mode that dropped the heat call for 250 ms and restarted the 6 min heater test,
+// so the spa rarely got to heat. Read the RTC directly instead; valid once SNTP has set it.
+bool spaLocalTime(struct tm *t) {
+#if defined(ARDUINO)
+    const time_t now = time(nullptr);
+    if (now < 1700000000) return false;   // not synced yet (before Nov 2023)
+    localtime_r(&now, t);
+    return true;
+#else
+    return getLocalTime(t, 0);   // host tests: fake clock
+#endif
+}
+
 bool spaClock(int &dayKey, int &minuteOfDay) {
 #if SPA_BENCH_DEMO
     if (demoMinuteOfDay >= 0) {
@@ -736,7 +751,7 @@ bool spaClock(int &dayKey, int &minuteOfDay) {
     }
 #endif
     struct tm t;
-    if (!getLocalTime(&t, 0)) return false;
+    if (!spaLocalTime(&t)) return false;
     dayKey = (t.tm_year + 1900) * 400 + t.tm_yday;
     minuteOfDay = t.tm_hour * 60 + t.tm_min;
     return true;
