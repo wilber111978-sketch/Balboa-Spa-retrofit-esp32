@@ -341,7 +341,16 @@ struct TemperatureChannel
     static constexpr uint8_t WINDOW_N = 32;
     float winC[WINDOW_N] = {}; uint32_t winT[WINDOW_N] = {}; uint8_t winHead = 0, winCount = 0;
     float windowRateCPerSec = 0.0f;
+    // V0.9.4v: last 3 raw readings; the median feeds the filter so one bad read is discarded.
+    float med[3] = {NAN, NAN, NAN}; uint8_t medCount = 0, medHead = 0;
 };
+// Median of the last 3 raw readings (fewer at start-up: newest reading is used as-is).
+static float medianOf3Push(TemperatureChannel &s, float c) {
+    s.med[s.medHead] = c; s.medHead = (s.medHead + 1) % 3; if (s.medCount < 3) ++s.medCount;
+    if (s.medCount < 3) return c;
+    float a = s.med[0], b = s.med[1], d = s.med[2];
+    return fmax(fmin(a, b), fmin(fmax(a, b), d));
+}
 static constexpr uint32_t RATE_WINDOW_MS = 2000;
 void updateWindowRate(TemperatureChannel &s, float c, uint32_t now) {
     if (!isfinite(c)) { s.winCount = 0; s.windowRateCPerSec = 0; return; }
@@ -531,7 +540,7 @@ static constexpr uint32_t HEAT_RESPONSE_REARM_MS = 180000;                // re-
 static constexpr uint32_t HEAT_RISE_WINDOW_MS = 45UL * 60UL * 1000UL;     // accumulated SSR-on time
 static constexpr float    HEAT_RISE_MIN_C = 0.15f;                        // tub rise required within that time
 static constexpr uint32_t RISE_PERSIST_SSR_MS = SPA_BENCH_DEMO ? 0UL : 3000UL;   // noise immunity for rate checks
-static constexpr uint32_t RISE_PERSIST_FLOW_MS = 0UL;   // V0.9.4: no hold, but rates are now 2 s window slopes (noise-proof); flow loss is a brief burst
+static constexpr uint32_t RISE_PERSIST_FLOW_MS = 0UL;   // no hold: a real flow loss can show as a ~2 s burst (sim F02/F04 miss it with a 3 s hold). Single bad reads are removed by the median-of-3 instead (V0.9.4v)
 static constexpr uint32_t SENSOR_RECOVER_MS = 60000;                      // transient sensor fault auto-clears
 static constexpr uint8_t  SENSOR_FAULTS_TO_LATCH = 3;                     // ...unless 3 in 24 h
 
@@ -1352,6 +1361,7 @@ void updateTemperatureChannelVolts(
         sensor.previousC = NAN;
         sensor.filteredC = NAN;
         sensor.rateCPerSec = 0.0f; sensor.winCount = 0; sensor.windowRateCPerSec = 0.0f;
+        sensor.medCount = 0;
         sensor.lastUpdateMs = now;
         return;
     }
@@ -1381,14 +1391,16 @@ void updateTemperatureChannelVolts(
         sensor.previousC = NAN;
         sensor.filteredC = NAN;
         sensor.rateCPerSec = 0.0f; sensor.winCount = 0; sensor.windowRateCPerSec = 0.0f;
+        sensor.medCount = 0;
         sensor.lastUpdateMs = now;
         return;
     }
 
     sensor.rawC = temp;
 
-    // Simple EMA.
-    // Can later replace with median + EMA.
+    // V0.9.4v (27 Dec 2026): median of 3, then EMA. The onboard ADC throws single-read spikes of
+    // 1-2.5 C on either probe (Wi-Fi bursts); one of them tripped dr during the heater test.
+    temp = medianOf3Push(sensor, temp);
     constexpr float alpha = 0.20f;
 
     if (isnan(sensor.filteredC))
@@ -1528,10 +1540,20 @@ void readTemperatureSensors()
     );
 #else
     // Onboard ADC1: average many calibrated millivolt readings (ADC2 is unusable with Wi-Fi).
+    // V0.9.4v: sort the samples and average the middle half, so a burst of bad samples inside
+    // one read is thrown away instead of shifting the average.
     auto readMv = [](int pin) -> float {
+        uint32_t mv[ONBOARD_ADC_SAMPLES];
+        for (uint8_t i = 0; i < ONBOARD_ADC_SAMPLES; ++i) mv[i] = analogReadMilliVolts(pin);
+        for (uint8_t i = 1; i < ONBOARD_ADC_SAMPLES; ++i) {          // insertion sort, 32 values
+            uint32_t v = mv[i]; int8_t j = i - 1;
+            while (j >= 0 && mv[j] > v) { mv[j + 1] = mv[j]; --j; }
+            mv[j + 1] = v;
+        }
+        constexpr uint8_t lo = ONBOARD_ADC_SAMPLES / 4, hi = ONBOARD_ADC_SAMPLES - ONBOARD_ADC_SAMPLES / 4;
         uint32_t sum = 0;
-        for (uint8_t i = 0; i < ONBOARD_ADC_SAMPLES; ++i) sum += analogReadMilliVolts(pin);
-        return sum / (ONBOARD_ADC_SAMPLES * 1000.0f);
+        for (uint8_t i = lo; i < hi; ++i) sum += mv[i];
+        return sum / ((hi - lo) * 1000.0f);
     };
     if (RAIL_REF_FITTED) {
         float v = readMv(PIN_RAIL_REF_ADC) * 2.0f;   // 10k/10k divider

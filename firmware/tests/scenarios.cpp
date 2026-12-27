@@ -36,7 +36,7 @@ int main(int argc,char**argv){
  else if(test=="adc-disconnect"){Wire.connected=false;run(1000);require(spa.fault==FaultCode::ADC_FAILURE,"ADC disconnect fault");}
  else if(test=="adc-timeout"){ads.stuck=true;run(1000);require(spa.fault==FaultCode::ADC_FAILURE,"bounded conversion timeout");}
  else if(test=="ntc"){require(fabs(resistanceToTemperatureC(30000,30000,3860)-25)<0.01,"NTC at 25C");require(fabs(voltageToResistance(1.65)-30000)<1,"divider");updateTemperatureChannel(tempA,0,30000,3860,0);require(tempA.status==SensorStatus::SHORT,"short");updateTemperatureChannel(tempB,26000,30000,3860,0);require(tempB.status==SensorStatus::OPEN,"open");}
- else if(test=="main-ema"){updateTemperatureChannel(tempA,13200,30000,3860,0);fakeMs+=500;updateTemperatureChannel(tempA,10000,30000,3860,0);require(tempA.rawC>tempA.filteredC&&tempA.rateCPerSec>0,"real EMA and slope");}
+ else if(test=="main-ema"){updateTemperatureChannel(tempA,13200,30000,3860,0);fakeMs+=500;updateTemperatureChannel(tempA,10000,30000,3860,0);fakeMs+=500;updateTemperatureChannel(tempA,10000,30000,3860,0);require(tempA.rawC>tempA.filteredC&&tempA.rateCPerSec>0,"real EMA and slope (step confirmed by 2nd read)");}
  else if(test=="raw-overtemp"){healthy();tempA.rawC=43;temperatureSystemHealthy();require(spa.waterHot&&!spa.lockedOut,"V0.9: ambient raw overtemp warns, no latch");healthy();spa.heaterSSR=true;tempA.rawC=43;temperatureSystemHealthy();require(spa.fault==FaultCode::OVERTEMP&&spa.lockedOut,"raw overtemp with heater on bypasses EMA and latches");spa.heaterSSR=false;}
 #else
  if(test=="startup"){require(spa.actualPump==PumpMode::OFF&&spa.fault==FaultCode::NONE,"safe startup");require(!pins[1]&&!pins[41],"safe heater startup");}

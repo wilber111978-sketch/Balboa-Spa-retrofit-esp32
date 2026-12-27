@@ -418,5 +418,15 @@ A recovery prompt or button feedback replaces the rotating lines while showing; 
 the heading when offline so it is never hidden. Text is clipped to the circle per row. Topside tests
 updated (`viewHas`); host renders in topside-logs/screens (9 screens incl. second pages).
 
+**Probe reads: median of 3 and trimmed ADC average (V0.9.4v):** 27 Dec 2026 18:43, first heater
+test after uploading V0.9.4u: dr (RAPID_TEMP_RISE) tripped 50 s into the pulse, "A 0.17 B -0.03 C/s".
+The CSV shows probe A read one low value then, 3 s later, one high value; both probes throw such
+single-read spikes (1-2.5 C raw, ~25 in 10 min, heater on or off) from the onboard ADC. Fixes:
+(1) each probe's raw temperature passes a median of the last 3 reads before the EMA, so a single bad
+read is discarded (a real change is followed one read, 0.5 s, later); (2) the 32 onboard ADC samples
+per read are sorted and the middle half averaged. The dr check itself is unchanged and still trips
+at once: a 3 s hold was tried and made sim F02/F04 (real flow loss) miss the trip. Sim Y11 replays
+the 27 Dec dip-then-spike (fails on V0.9.4u, passes now); baseline main-ema feeds the step twice.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

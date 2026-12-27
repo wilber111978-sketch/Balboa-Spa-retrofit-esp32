@@ -48,6 +48,16 @@ void defineScenarios(){
  S.push_back({"Y10-probes-move-opposite-while-heating-no-trip", 2*H_, 0.1, []{P.Ttub=24;},
   {AT(1, heatManual(38)), AT(40*MIN_+0.5, (P.sA={4,-0.055}, P.sB={4,0.065})), AT(40*MIN_+1.0, (P.sA={4,-0.110}, P.sB={4,0.130})), AT(40*MIN_+1.5, (P.sA={4,-0.165}, P.sB={4,0.195})), AT(40*MIN_+2.0, (P.sA={4,-0.220}, P.sB={4,0.260})), AT(40*MIN_+2.5, (P.sA={4,-0.275}, P.sB={4,0.325})), AT(40*MIN_+3.0, (P.sA={4,-0.330}, P.sB={4,0.390})), AT(40*MIN_+3.5, (P.sA={4,-0.385}, P.sB={4,0.455})), AT(40*MIN_+4.0, (P.sA={4,-0.440}, P.sB={4,0.520})), AT(40*MIN_+4.5, (P.sA={4,-0.385}, P.sB={4,0.455})), AT(40*MIN_+5.0, (P.sA={4,-0.330}, P.sB={4,0.390})), AT(40*MIN_+5.5, (P.sA={4,-0.275}, P.sB={4,0.325})), AT(40*MIN_+6.0, (P.sA={4,-0.220}, P.sB={4,0.260})), AT(40*MIN_+6.5, (P.sA={4,-0.165}, P.sB={4,0.195})), AT(40*MIN_+7.0, (P.sA={4,-0.110}, P.sB={4,0.130})), AT(40*MIN_+7.5, (P.sA={4,-0.055}, P.sB={4,0.065})), AT(40*MIN_+8.0, (P.sA={4,-0.000}, P.sB={4,0.000}))},
   []{return expect(!seen(FaultCode::RAPID_TEMP_RISE), F("A falling 0.11 / B rising 0.13 C/s for 4 s while heating: dr fault %d", seen(FaultCode::RAPID_TEMP_RISE)));}});
+ // V0.9.4v (27 Dec, 18:43): during the heater test probe A read one low value then, 2-3 s later, one
+ // high value (onboard-ADC spikes, logged as EMA steps -0.20 / +0.25). The 2 s slope read A 0.17 C/s
+ // against B -0.03 and tripped dr. Single bad reads must be discarded (median of 3).
+ S.push_back({"Y11-single-read-dip-then-spike-while-heating-no-trip", 2*H_, 0.1, []{P.Ttub=28.7;},
+  {AT(1, heatManual(38.5)),
+   AT(30*MIN_, P.sA={4,-1.0}), AT(30*MIN_+0.5, P.sA={0,0}),
+   AT(30*MIN_+2.0, P.sA={4,1.6}), AT(30*MIN_+2.5, P.sA={0,0}),
+   AT(40*MIN_, P.sA={4,2.5}), AT(40*MIN_+0.5, P.sA={0,0}),
+   AT(50*MIN_, P.sB={4,2.5}), AT(50*MIN_+0.5, P.sB={0,0})},
+  []{return expect(!seen(FaultCode::RAPID_TEMP_RISE) && P.Ttub>29.5, F("tub %.2f; single-read dips/spikes of 1-2.5 C while heating: dr fault %d", P.Ttub, seen(FaultCode::RAPID_TEMP_RISE)));}});
  // V0.9.4m (25 Dec): cold morning, pump off: still water left the probes 3.7 C apart and the Sn
  // fault blocked the day's heating. With circulation they agree again within a minute.
  S.push_back({"Y08-cold-still-water-split-no-fault", 2*H_, 0.1, []{P.Ttub=24;},
