@@ -20,8 +20,8 @@ void defineScenarios(){
      F("15%% flow: passed=%d first fault %d; heater on %.1fs; max heater body %.2f", M.livePassed, M.firstFaultCode, M.heaterOn, M.maxHeater));}});
  S.push_back({"L04-ssr-shorted-caught-by-proof", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;P.ssrShort=true;},
   {AT(1, heatManual(38))},
-  []{return expect(seen(FaultCode::HEATER_SSR_SUSPECT)&&!M.livePassed&&M.maxHeater<44,
-     F("SSR short: SSR-suspect fault=%d at %.0fs; heater on %.1fs; max heater body %.2f", seen(FaultCode::HEATER_SSR_SUSPECT), M.faultFirstT[15], M.heaterOn, M.maxHeater));}});
+  []{return expect(seen(FaultCode::HEATER_SSR_SUSPECT)&&!M.livePassed&&M.maxHeater<44&&strstr(faultDetail,"gap ")!=nullptr&&std::string(eventsText().c_str()).find("M7 SSR-off proof")!=std::string::npos&&std::string(eventsText().c_str()).find("HEAT CALL ON")!=std::string::npos,
+     F("SSR short: SSR-suspect fault=%d at %.0fs; heater on %.1fs; max heater body %.2f; %s", seen(FaultCode::HEATER_SSR_SUSPECT), M.faultFirstT[15], M.heaterOn, M.maxHeater, faultDetail));}});
  S.push_back({"L06-element-open-no-response", 30*MIN_, 0.1, []{P.Ttub=34;P.heaterW=1500;P.heaterOpen=true;},
   {AT(1, heatManual(38))},
   []{return expect(strstr(faultDetail,"no heat response")!=nullptr&&!M.livePassed&&M.firstFaultCode!=0,

@@ -4,7 +4,7 @@
   "note": "V0.9 pinned sources. FROZEN_V062.json is kept for history only.",
   "files": {
     "libraries/SpaController/src/BoundedWebServer.h": "3411eba1fc9c91975bcfae93375ac66a9bf871efd888a67ae0e1e855cee1ae4f",
-    "libraries/SpaController/src/SpaController.h": "781e71b6b3af13f1d38ab12ba79a878109c815dd7a7fd07f2d0670680a52cd54",
+    "libraries/SpaController/src/SpaController.h": "592052a3f5990f34e95fc70c01822b062b63a33d252568a55e756643659aba75",
     "libraries/SpaController/src/SpaPersistence.h": "0ae7cefc1dba130f29796bd173ceda134ab8f4ebe2ef3d83b14e01642bb55683",
     "libraries/SpaLiveApi/src/LiveWebServer.h": "9bf8257c04f71a85c4e881f5d437dee0c70a1724736522f7b6267c93927e1f0a",
     "libraries/SpaLiveApi/src/SpaLiveApi.h": "94b8eddee6c6c47c1f17f0d0ee9f5ec0dc92f90970b76059103643708a95a861",
@@ -65,10 +65,10 @@
     "sim/fw_sim.cpp": "5072ccc71adc940a3e947335785d20d13460de9fc3ba65406f899b451361a269",
     "sim/scenarios.inc": "f603689b3dc79c386e0f985afdbcfbaa2e4ce36a793dd40ba0b632d5bcc501ea",
     "sim/run_sim.py": "6997ad0c72d1157827ce1bc1c4ebc24f9a3af03f3c945bffe3410ec755bea7aa",
-    "libraries/SpaController/src/M7HeaterCycle.h": "ea2bb57235af496a71788196e880ae073c26e7a2d9f3c267d04d1a8b7633ea51",
+    "libraries/SpaController/src/M7HeaterCycle.h": "ea40f19833e601c2c37a02b41ea9f4620ea9c828baaa22ecd70285bb1494d166",
     "libraries/SpaController/src/M7Qualification.h": "77baefab4f2e849a7458879ba2a450543dd85486b86ce233873c5238c11d00e5",
     "libraries/SpaLiveApi/src/SpaFirmwareUpdate.h": "a4013baf306281461848fab8939af3cf97aac4a28d7288b03163204f620a8a09",
-    "sim/scenarios_live.inc": "17259f4417f456a55889fb3940a09c7262466d70aed29f53a25bcb6934ff5bfc",
+    "sim/scenarios_live.inc": "49338dcc3b1c96cf68b090965a32428803304896464789e3ebd006c8eded1a75",
     "libraries/SpaLiveApi/src/SpaMatter.h": "7c308628d7d22ade9c73c5f698ea885e6870f5b5fc9fe5668f9548c89646c8e1",
     "live-tests/matter.cpp": "849b48bfac29059a449fce21fdf2a56af8dfa4fe6d7d5b720ee6309f8c3cc64c",
     "live-tests/matter-stub/Matter.h": "9f058300b98db6b7e75ff4500f1d0ad189dfb279f6b922640dc047fa86274191"

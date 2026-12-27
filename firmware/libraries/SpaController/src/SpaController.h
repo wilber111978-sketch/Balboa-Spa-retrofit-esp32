@@ -1733,6 +1733,27 @@ void processPumpRequest()
 // ============================================================
 
 bool schedulePermitsHeating();
+// V0.9.4r: first reason heaterPermitted() would refuse, for the event log (no side effects).
+const char *heaterBlockReason()
+{
+    if (heaterRestartHold) return "restart hold";
+    if (serviceMode) return "Service Mode";
+    if (!storageHealthy) return "settings storage";
+    if (!schedulePermitsHeating()) return "outside heating schedule/window";
+    if (spa.lockedOut) return "locked out";
+    if (spa.fault != FaultCode::NONE) return "fault active";
+    if (primingActive) return "priming";
+    if (spa.waterHot) return "water hot";
+    if (spa.calibrationInhibit) return "probe calibration mismatch";
+    if (spa.supplySag) return "24 V supply sag";
+    if (tempA.status != SensorStatus::OK || tempB.status != SensorStatus::OK) return "temperature probes not healthy";
+    if (fmax(tempA.filteredC, tempB.filteredC) >= HEATER_SENSOR_CAP_C) return "probe at heater cap";
+    if (spa.requestedPump != PumpMode::LOW_SPEED || spa.actualPump != PumpMode::LOW_SPEED) return "pump not on LOW";
+    if (millis() - spa.pumpLowStartedMs < MIN_CIRCULATION_BEFORE_HEAT_MS) return "waiting for circulation";
+    if (spa.tempDifference >= TEMP_DIFF_INHIBIT_C) return "A/B split >= 1.5 C";
+    return "other interlock";
+}
+
 bool heaterPermitted()
 {
     if (heaterRestartHold) return false;
@@ -1971,10 +1992,21 @@ static void processLiveM7()
     const float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
     const float hysteresis = floorOnly ? ECONOMY_FLOOR_HYST_C :
         (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+    const bool callBefore = spa.thermostatHeating;
     if (!permitted || !isfinite(waterC) || waterC >= target)
         spa.thermostatHeating = false;
     else if (waterC <= target - hysteresis)
         spa.thermostatHeating = true;
+    if (spa.thermostatHeating != callBefore) {   // V0.9.4r: say why heating started or stopped
+        char line[112];
+        if (spa.thermostatHeating)
+            snprintf(line, sizeof line, "HEAT CALL ON: water %.2f, target %.1f%s (A %.2f B %.2f)",
+                     waterC, target, floorOnly ? " economy floor" : "", tempA.filteredC, tempB.filteredC);
+        else snprintf(line, sizeof line, "HEAT CALL OFF: %s (water %.2f, target %.1f, A %.2f B %.2f)",
+                      !permitted ? heaterBlockReason() : !isfinite(waterC) ? "no water reading" : "target reached",
+                      waterC, target, tempA.filteredC, tempB.filteredC);
+        logEvent((const char *)line);
+    }
 
     const bool fresh = sensorsAcquired && now - tempA.lastUpdateMs <= SENSOR_STALE_MS &&
         now - tempB.lastUpdateMs <= SENSOR_STALE_MS;
@@ -1990,7 +2022,16 @@ static void processLiveM7()
         logEvent((const char *)line);
     }
     if (output.fault != m7::Shutdown::None) {
-        if (output.fault == m7::Shutdown::UnexpectedHeat) snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off");
+        if (output.fault == m7::Shutdown::UnexpectedHeat) {   // V0.9.4r: record what the proof saw
+            snprintf(faultDetail, sizeof(faultDetail), "M7: heat with SSR off (gap %.2f->%.2f C)",
+                     liveM7Cycle.proofTripBaselineC(), liveM7Cycle.proofTripGapC());
+            char line[128];
+            snprintf(line, sizeof line, "M7 SSR-off proof (%s): A/B gap %.2f -> %.2f C, A %.2f B %.2f, SSR off %lus",
+                     liveM7Cycle.proofTripWhileHeating() ? "contactor settle after pass" : "end of circulation",
+                     liveM7Cycle.proofTripBaselineC(), liveM7Cycle.proofTripGapC(), tempA.filteredC, tempB.filteredC,
+                     (unsigned long)(lastSSRoffMs ? (now - lastSSRoffMs) / 1000UL : 0));
+            logEvent((const char *)line);
+        }
         else if (liveM7Cycle.qualificationFailure() == m7::Failure::NoResponse)   // V0.9.4l: show the numbers
             snprintf(faultDetail, sizeof(faultDetail), "M7 heater test: no heat response (avg +%.2f C, need 0.10)",
                      liveM7Cycle.qualificationMeanRiseC());

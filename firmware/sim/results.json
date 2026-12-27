@@ -761,7 +761,7 @@
  },
  {
   "scenario": "L04-ssr-shorted-caught-by-proof",
-  "verdict": "PASS: SSR short: SSR-suspect fault=1 at 394s; heater on 5.4s; max heater body 34.47",
+  "verdict": "PASS: SSR short: SSR-suspect fault=1 at 394s; heater on 5.4s; max heater body 34.47; M7: heat with SSR off (gap 0.02->0.34 C)",
   "inv": {
    "lowHigh": 0,
    "heatNoLow": 0,

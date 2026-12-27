@@ -27,6 +27,10 @@ public:
     constexpr float qualificationMeanRiseC() const { return qualification_.meanRiseC(); }
     constexpr uint8_t retries() const { return retries_; }
     constexpr bool settleRetried() const { return settleRetried_; }
+    // V0.9.4r: what the "heat with SSR off" proof saw when it tripped (27 Dec 15:01 was unexplained).
+    constexpr float proofTripBaselineC() const { return proofTripBaselineC_; }
+    constexpr float proofTripGapC() const { return proofTripGapC_; }
+    constexpr bool proofTripWhileHeating() const { return proofTripWhileHeating_; }
     static constexpr uint8_t maxRetries = 2;
 
     constexpr Outputs update(Sample sample, bool demand)
@@ -86,6 +90,7 @@ public:
                 proofBaselineDifference_ = difference;
             }
             if (difference - proofBaselineDifference_ >= proofRiseC_) {
+                proofTripBaselineC_ = proofBaselineDifference_; proofTripGapC_ = difference; proofTripWhileHeating_ = false;
                 fault_ = Shutdown::UnexpectedHeat;
                 return {false, false, fault_};
             }
@@ -105,6 +110,7 @@ public:
             const uint32_t settleMs = proofMs_ > contactorSettleMs_ ? proofMs_ : contactorSettleMs_;
             if (sample.timeMs - normalContactorAt_ <= settleMs &&
                 absoluteDifference(sample) - normalBaselineDifference_ >= proofRiseC_) {
+                proofTripBaselineC_ = normalBaselineDifference_; proofTripGapC_ = absoluteDifference(sample); proofTripWhileHeating_ = true;
                 fault_ = Shutdown::UnexpectedHeat;
                 return {false, false, fault_};
             }
@@ -133,6 +139,9 @@ private:
     uint32_t proofAt_ = 0;
     uint32_t normalContactorAt_ = 0;
     float proofBaselineDifference_ = 0;
+    float proofTripBaselineC_ = 0;
+    float proofTripGapC_ = 0;
+    bool proofTripWhileHeating_ = false;
     float normalBaselineDifference_ = 0;
     Shutdown fault_ = Shutdown::None;
 };

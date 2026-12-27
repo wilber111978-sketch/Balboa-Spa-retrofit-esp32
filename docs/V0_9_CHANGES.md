@@ -375,5 +375,19 @@ active fault: "heater on hold after a restart" (with the reason from auto-resume
 button), "no-flow check tripped" (retries by itself) and "temperature probes disagree". Hidden when
 offline, in Service Mode (own banner) or with an active fault (own banner). Web test added.
 
+**Diagnostics for "heat with SSR off" and heating calls (V0.9.4r, logging only):** found in use on
+27 Dec 2026, 15:01: fault 15 "M7: heat with SSR off" with A 27.6 / B 27.1 C. SSR LED off and no
+heater current afterwards. Not explained: every heating call restarts with 3 min of circulation, so
+it was not residual heat; in 407 recorded 30 s windows (pump LOW, heater off) the A/B gap never grew
+more than 0.15 C, yet the proof needs 0.3 C. Also noted: a real heater start grows the gap only
+0.0-0.2 C in 30 s, so the 0.3 C single-reading proof may not catch a stuck SSR on this hardware -
+to be re-set from logged data. This version changes no behaviour; it records:
+- the fault reason "M7: heat with SSR off (gap x->y C)", and an event-log line with which proof
+  (end of circulation / contactor settle), the gap at start and at trip, A and B, and seconds
+  since the SSR was last on;
+- "HEAT CALL ON/OFF" lines with the reason (target reached, schedule, restart hold, fault, pump,
+  A/B split, ...) and water, target, A and B.
+Sim L04 checks the reason and both log lines.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.
