@@ -29,7 +29,7 @@ int main(int argc,char**argv){
   spa.fault=FaultCode::NONE;spa.lockedOut=false;serviceMode=false;storageHealthy=true;healthy();sensorsAcquired=true;primingActive=false;
   if(test=="startup"){
    loop();require(!topside::taskStarted,"host/demo requires no physical display");require(topside::pendingView.screen==Screen::Normal,"normal screen startup");
-   require(strstr(topside::pendingView.lines[5],"INHIBITED"),"commissioning inhibition visible");
+   require(topside::viewHas(topside::pendingView,"INHIBITED"),"commissioning inhibition visible");
   }else if(test=="debounce"){
    inject(0);tick(100,0);auto t=config.setpointC;tick(300,4);tick(20,0);tick(40,0);require(config.setpointC==t,"bounce discarded");shortPress(4);require(config.setpointC==t+.5f,"40ms debounced release one increment");
   }else if(test=="light-long"){
@@ -57,9 +57,9 @@ int main(int argc,char**argv){
   }else if(test=="v09-light-service"){
    require(command(Key::Light),"light on");idle(500);command(Key::Light);executeCommand("service on");idle(30000);require(topsideLightPending==0,"Service drops a queued colour");
   }else if(test=="v09-reading-age"){
-   circulatingWaterValid=true;lastCirculatingWaterC=37.2f;lastCirculatingWaterMs=millis();fakeMs+=6*60000;healthy();auto v=topsideModel.view(topsideState(),millis());require(strstr(v.large,"37.2")&&strstr(v.lines[1],"Updated 6 min ago"),"age shown after 5 min");
+   circulatingWaterValid=true;lastCirculatingWaterC=37.2f;lastCirculatingWaterMs=millis();fakeMs+=6*60000;healthy();auto v=topsideModel.view(topsideState(),millis());require(strstr(v.large,"37.2")&&topside::viewHas(v,"Updated")&&topside::viewHas(v,"6 min ago"),"age shown after 5 min");
   }else if(test=="v09-no-reading"){
-   circulatingWaterValid=false;auto v=topsideModel.view(topsideState(),millis());require(strstr(v.large,"--.-")&&strstr(v.lines[1],"Checking"),"--.- until first circulating reading");
+   circulatingWaterValid=false;auto v=topsideModel.view(topsideState(),millis());require(strstr(v.large,"--.-")&&topside::viewHas(v,"Checking"),"--.- until first circulating reading");
   }else if(test=="jets-heating"){
    spa.heaterSSR=true;require(command(Key::Jets),"LOW request");run(INPUT_LOCKOUT_MS);require(command(Key::Jets),"V0.9: HIGH accepted after 2 s lockout");run(10000);require(spa.actualPump==PumpMode::HIGH_SPEED,"baseline sequences HIGH");require(!spa.heaterSSR,"HIGH excludes heater");require(command(Key::Jets),"Jets OFF request");require(!manualPumpRequest,"OFF releases manual demand only");
   }else if(test=="service"){
@@ -73,7 +73,7 @@ int main(int argc,char**argv){
   }else if(test=="boot-held"){
    inject(4);tick(10001,4);require(topsideButtons.stuck,"boot held detected");require(config.setpointC==38,"boot held no target change");
   }else if(test=="wifi-loss"){
-   WiFi.state=0;require(command(Key::Jets),"local operation independent of Wi-Fi");auto v=topsideModel.view(topsideState(),millis());require(strstr(v.lines[2],"OFFLINE"),"offline indicator");raiseFault(FaultCode::OVERTEMP,true);require(!command(Key::Jets),"offline cannot bypass fault");
+   WiFi.state=0;require(command(Key::Jets),"local operation independent of Wi-Fi");auto v=topsideModel.view(topsideState(),millis());require(topside::viewHas(v,"NO WI-FI"),"offline indicator stays in the heading");raiseFault(FaultCode::OVERTEMP,true);require(!command(Key::Jets),"offline cannot bypass fault");
   }else if(test=="rapid-conflicts"){
    require(command(Key::Up),"initial up");auto t=config.setpointC;require(!topsideCommand({Key::Down,Gesture::Short})&&config.setpointC==t,"rapid conflict rejected");expectCode(liveHTTP("/api/target","{\"target_c\":37}",true,true),429);fakeMs+=300;expectCode(liveHTTP("/api/target","{\"target_c\":37}",true,true),200);require(!topsideCommand({Key::Up,Gesture::Short}),"API and panel share limiter");
   }else if(test=="simultaneous"){

@@ -409,5 +409,14 @@ the solar schedule briefly saw "no clock" - and by the time the log asked why, t
 valid once SNTP has set it). The invariants check now fails any `getLocalTime(..., 0)` in the
 libraries. This likely also explains the heating restart before the 27 Dec 15:01 proof trip.
 
+**Topside: larger text with rotating lines (V0.9.4u, gc9a01-ui-7):** requested on 27 Dec 2026 - all
+text except the temperature used the 8 px font (~1 mm on the 1.28" panel). New layout: short heading
+at 2x (16 px), temperature at 5x (40 px), two fixed lines at 2x (target / heating status, or fault
+ID / HEAT INHIBITED), and two rotating lines at 2x that page every 3 s (`PageMs`) through pump and
+Wi-Fi, mode, priming, reading age, restart hold, fault description and reset hints, with page dots.
+A recovery prompt or button feedback replaces the rotating lines while showing; "NO WI-FI" replaces
+the heading when offline so it is never hidden. Text is clipped to the circle per row. Topside tests
+updated (`viewHas`); host renders in topside-logs/screens (9 screens incl. second pages).
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

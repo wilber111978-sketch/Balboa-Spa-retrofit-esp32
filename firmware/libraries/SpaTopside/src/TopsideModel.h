@@ -88,7 +88,12 @@ struct State {
     char faultId[32]={},description[64]={},mode[24]={},feedback[40]={};
     char prompt[40]={}; // V0.9.3 recovery countdown / confirmation, shown on every screen
 };
-struct View {Screen screen=Screen::Normal;char heading[32]={},large[24]={},lines[7][40]={};bool blank=false;};
+// V0.9.4u (27 Dec): larger text. Everything but the temperature used the 8 px font (~1 mm on the
+// 1.28" panel). Now: heading and all lines at 2x (16 px), temperature at 5x (40 px), two fixed
+// lines, and two rotating lines that page every PageMs through the remaining information.
+static constexpr unsigned PageMs=3000, PageCols=16, MaxPages=6;
+struct View {Screen screen=Screen::Normal;char heading[16]={},large[12]={},row[2][PageCols+1]={},
+    pages[MaxPages][2][PageCols+1]={};uint8_t pageCount=0,page=0;bool blank=false;};
 inline void copy(char*dest,size_t size,const char*source){snprintf(dest,size,"%s",source);}
 // Screen blackout. Goes dark after SPA_TOPSIDE_SCREEN_TIMEOUT_MS with no new button press.
 // The press that wakes the screen only wakes it: the caller passes 0 to the button handler
@@ -109,8 +114,36 @@ public:
         return swallow;
     }
 };
+// Adds one rotating page: two lines of at most 16 characters.
+inline void addPage(View&v,const char*a,const char*b=""){
+    if(v.pageCount>=MaxPages)return;
+    snprintf(v.pages[v.pageCount][0],PageCols+1,"%s",a);snprintf(v.pages[v.pageCount][1],PageCols+1,"%s",b);v.pageCount++;
+}
+// Word-wraps a message over as many 2-line pages as it needs.
+inline void addMessage(View&v,const char*text){
+    char line[2][PageCols+1]={};int row=0;size_t len=0;const char*p=text;
+    while(*p&&v.pageCount<MaxPages){
+        while(*p==' ')p++;
+        const char*e=p;while(*e&&*e!=' ')e++;
+        size_t w=size_t(e-p);if(w>PageCols)w=PageCols;
+        if(len&&len+1+w>PageCols){if(++row==2){addPage(v,line[0],line[1]);memset(line,0,sizeof(line));row=0;}len=0;}
+        if(len)line[row][len++]=' ';
+        memcpy(line[row]+len,p,w);len+=w;line[row][len]=0;p=e;
+    }
+    if(line[0][0])addPage(v,line[0],line[1]);
+}
+inline bool viewHas(const View&v,const char*t){
+    if(strstr(v.heading,t)||strstr(v.large,t)||strstr(v.row[0],t)||strstr(v.row[1],t))return true;
+    for(unsigned i=0;i<v.pageCount;i++)if(strstr(v.pages[i][0],t)||strstr(v.pages[i][1],t))return true;
+    return false;
+}
 class Model {
     bool adjusting=false,info=false;uint32_t interaction=0;
+    static void finish(View&v,const State&s,uint32_t now){
+        // A recovery prompt or button feedback replaces the rotating pages while it is showing.
+        if(s.prompt[0]||s.feedback[0]){v.pageCount=0;addMessage(v,s.prompt[0]?s.prompt:s.feedback);}
+        v.page=v.pageCount?uint8_t((now/PageMs)%v.pageCount):0;
+    }
 public:
     void noteInteraction(uint32_t now){if(adjusting||info)interaction=now;}
     void acceptedTemperature(uint32_t now){adjusting=true;info=false;interaction=now;}
@@ -119,30 +152,40 @@ public:
         View v;
         // Priority is derived entirely from the existing controller state.
         if(s.fault){
-            v.screen=Screen::Fault;copy(v.heading,sizeof(v.heading),"CONTROLLER FAULT");
-            snprintf(v.large,sizeof(v.large),"FAULT %u",s.fault);
-            // Keep diagnostic ID within the round screen at the small font size.
-            snprintf(v.lines[0],sizeof(v.lines[0]),"%.30s",s.faultId);
-            size_t n=strlen(s.description);for(unsigned row=0;row<3;row++){size_t offset=row*28;if(offset<n)snprintf(v.lines[row+1],sizeof(v.lines[row+1]),"%.28s",s.description+offset);}
-            copy(v.lines[4],sizeof(v.lines[4]),"HEATING INHIBITED");
-            copy(v.lines[5],sizeof(v.lines[5]),"Reset: hold Light+Down 5s");
-            copy(v.lines[6],sizeof(v.lines[6]),s.prompt[0]?s.prompt:s.feedback);
-            return v;
+            v.screen=Screen::Fault;copy(v.heading,sizeof(v.heading),"FAULT");
+            snprintf(v.large,sizeof(v.large),"F%u",s.fault);
+            snprintf(v.row[0],sizeof(v.row[0]),"%.16s",s.faultId);
+            copy(v.row[1],sizeof(v.row[1]),"HEAT INHIBITED");
+            addMessage(v,s.description);addPage(v,"Reset: hold","Light+Down 5 s");
+            finish(v,s,now);return v;
         }
-        if(s.service){v.screen=Screen::Service;copy(v.heading,sizeof(v.heading),"SERVICE MODE");copy(v.large,sizeof(v.large),"STOPPED");copy(v.lines[1],sizeof(v.lines[1]),"HEATING INHIBITED");copy(v.lines[3],sizeof(v.lines[3]),"Exit: hold Jets+Light 5 s");copy(v.lines[5],sizeof(v.lines[5]),s.prompt[0]?s.prompt:s.feedback);return v;}
+        if(s.service){
+            v.screen=Screen::Service;copy(v.heading,sizeof(v.heading),"SERVICE");copy(v.large,sizeof(v.large),"STOP");
+            copy(v.row[0],sizeof(v.row[0]),"All outputs off");copy(v.row[1],sizeof(v.row[1]),"HEAT INHIBITED");
+            addPage(v,"Exit: hold","Jets+Light 5 s");finish(v,s,now);return v;
+        }
         if(uint32_t(now-interaction)>=PreviewMs){adjusting=false;info=false;}
-        if(adjusting){v.screen=Screen::Adjust;copy(v.heading,sizeof(v.heading),"TARGET TEMPERATURE");snprintf(v.large,sizeof(v.large),"%.1f C",s.target);copy(v.lines[1],sizeof(v.lines[1]),"UP / DOWN: 0.5 C");}
-        else if(info){v.screen=Screen::Info;copy(v.heading,sizeof(v.heading),"CONTROLLER INFO");copy(v.large,sizeof(v.large),"V0.9.4");copy(v.lines[1],sizeof(v.lines[1]),"Heater commissioning locked");copy(v.lines[3],sizeof(v.lines[3]),"Settings: use web dashboard");}
-        else {copy(v.heading,sizeof(v.heading),"SPA WATER");if(s.valid&&isfinite(s.water))snprintf(v.large,sizeof(v.large),"%.1f C",s.water);else copy(v.large,sizeof(v.large),"--.- C");snprintf(v.lines[0],sizeof(v.lines[0]),"Target %.1f C",s.target);
-            // V0.9: reading age once >= 5 min; priming countdown.
-            if(s.primingS>=0)snprintf(v.lines[1],sizeof(v.lines[1]),"Priming %d:%02d - heater off",s.primingS/60,s.primingS%60);
-            else if(s.valid&&s.ageMin>=5)snprintf(v.lines[1],sizeof(v.lines[1]),"Updated %d min ago",s.ageMin);
-            else if(!s.valid&&s.ageMin<0)copy(v.lines[1],sizeof(v.lines[1]),"Checking temperature...");
-            if(s.restartHold&&s.primingS<0)copy(v.lines[3],sizeof(v.lines[3]),"Restart: hold Up+Down 3s");}
-        snprintf(v.lines[2],sizeof(v.lines[2]),"Pump %s | Wi-Fi %s",s.pump==2?"HIGH":s.pump==1?"LOW":"OFF",s.wifi?"OK":"OFFLINE");
-        snprintf(v.lines[4],sizeof(v.lines[4]),"Mode: %.24s",s.mode);
-        copy(v.lines[5],sizeof(v.lines[5]),s.heatInhibited?(s.logicalHeat?"Demo demand / heat inhibited":"HEATING INHIBITED"):(s.logicalHeat?"Heating":"Heating idle"));
-        copy(v.lines[6],sizeof(v.lines[6]),s.prompt[0]?s.prompt:s.feedback);return v;
+        if(adjusting){
+            v.screen=Screen::Adjust;copy(v.heading,sizeof(v.heading),"SET TEMP");snprintf(v.large,sizeof(v.large),"%.1f C",s.target);
+            copy(v.row[0],sizeof(v.row[0]),"Up/Down: 0.5 C");finish(v,s,now);return v;
+        }
+        if(info){
+            v.screen=Screen::Info;copy(v.heading,sizeof(v.heading),"INFO");copy(v.large,sizeof(v.large),"V0.9.4");
+            copy(v.row[0],sizeof(v.row[0]),"Settings:");copy(v.row[1],sizeof(v.row[1]),"web dashboard");finish(v,s,now);return v;
+        }
+        copy(v.heading,sizeof(v.heading),s.wifi?"SPA WATER":"NO WI-FI");   // offline stays visible
+        if(s.valid&&isfinite(s.water))snprintf(v.large,sizeof(v.large),"%.1f C",s.water);else copy(v.large,sizeof(v.large),"--.- C");
+        snprintf(v.row[0],sizeof(v.row[0]),"Target %.1f C",s.target);
+        copy(v.row[1],sizeof(v.row[1]),s.heatInhibited?(s.logicalHeat?"Demand: blocked":"HEAT INHIBITED"):(s.logicalHeat?"Heating":"Heat idle"));
+        // Rotating pages, most important first. V0.9: priming countdown, reading age.
+        char a[32],b[32];   // addPage() trims to 16 characters
+        if(s.primingS>=0){snprintf(a,sizeof(a),"Priming %d:%02d",s.primingS/60,s.primingS%60);addPage(v,a,"heater off");}
+        if(s.restartHold&&s.primingS<0)addPage(v,"Restart: hold","Up+Down 3 s");
+        if(!s.valid&&s.ageMin<0)addPage(v,"Checking","temperature...");
+        else if(s.valid&&s.ageMin>=5){snprintf(b,sizeof(b),"%d min ago",s.ageMin);addPage(v,"Updated",b);}
+        snprintf(a,sizeof(a),"Pump %s",s.pump==2?"HIGH":s.pump==1?"LOW":"OFF");snprintf(b,sizeof(b),"Wi-Fi %s",s.wifi?"OK":"OFFLINE");addPage(v,a,b);
+        addPage(v,"Mode",s.mode);
+        finish(v,s,now);return v;
     }
 };
 }

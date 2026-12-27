@@ -1,7 +1,7 @@
 #pragma once
 #define SPA_LIVE_EXTERNAL_ENTRYPOINTS 1
 #define SPA_LIVE_VERSION "0.9.4-topside"
-#define SPA_LIVE_BUILD "gc9a01-ui-6"
+#define SPA_LIVE_BUILD "gc9a01-ui-7"   // V0.9.4u: larger text, rotating lines
 #include <SpaLiveApi.h>
 #include "TopsideModel.h"
 #include "TopsideDisplay.h"

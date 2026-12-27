@@ -8,16 +8,25 @@ template<class Canvas> void paintStrip(Canvas& c,const View&v,int y){
     uint16_t accent=v.screen==Screen::Fault?0xf800:v.screen==Screen::Service?0xfd20:0x07ff;
     auto text=[&](const char*value,int top,unsigned size,uint16_t color){
         if(top+int(8*size)<=y||top>=y+8)return;
-        // Keep text inside the round 240x240 active area, including bottom rows.
-        unsigned maxChars=top>=200?25:top>=180?30:38;
-        char clipped[40];snprintf(clipped,sizeof(clipped),"%.*s",(int)maxChars,value);
-        int width=(int)strlen(clipped)*6*size;
+        // Keep text inside the round 240x240 active area: clip to the chord at the row's worst edge.
+        int edge=top+int(8*size)<120?top:(top>=120?top+int(8*size):120);
+        int dy=edge-120;int half=int(sqrtf(float(120*120-dy*dy)))-4;
+        unsigned maxChars=unsigned((2*half)/int(6*size));
+        char clipped[24];snprintf(clipped,sizeof(clipped),"%.*s",(int)(maxChars<23?maxChars:23),value);
+        int width=(int)strlen(clipped)*6*int(size);
         c.setTextColor(color);c.setTextSize(size);c.setCursor((240-width)/2,top-y);c.print(clipped);
     };
-    text(v.heading,26,1,accent);text(v.large,58,4,0xffff);
-    for(unsigned row=0;row<7;row++)text(v.lines[row],108+row*16,1,row==5?accent:0xffff);
-}
-}
+    text(v.heading,24,2,accent);
+    text(v.large,48,strlen(v.large)<=6?5:4,0xffff);
+    text(v.row[0],102,2,0xffff);
+    text(v.row[1],126,2,accent);
+    if(v.pageCount){const auto&p=v.pages[v.page<v.pageCount?v.page:0];text(p[0],154,2,0xffff);text(p[1],178,2,0xffff);}
+    // Page dots so it is clear the lines rotate.
+    if(v.pageCount>1&&206+8>y&&206<y+8)for(unsigned i=0;i<v.pageCount;i++){
+        char d[2]={char(i==v.page?'o':'.'),0};c.setTextColor(i==v.page?accent:0x8410);c.setTextSize(1);
+        c.setCursor(int(120-v.pageCount*5+i*10),206-y);c.print(d);
+    }
+}}  // namespace topside
 #if defined(ARDUINO) && SPA_TOPSIDE_HARDWARE
 #include <Adafruit_GC9A01A.h>
 #include <freertos/FreeRTOS.h>
