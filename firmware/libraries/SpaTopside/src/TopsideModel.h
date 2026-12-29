@@ -82,7 +82,7 @@ public:
 };
 enum class Screen:uint8_t {Normal,Adjust,Fault,Service,Info};
 struct State {
-    float water=NAN,target=38;bool valid=false,wifi=false,service=false,heatInhibited=true,logicalHeat=false,restartHold=false;
+    float water=NAN,target=38;bool valid=false,wifi=false,service=false,heatInhibited=true,logicalHeat=false,heatCall=false,restartHold=false;
     int ageMin=-1,primingS=-1; // V0.9
     uint8_t pump=0;uint16_t fault=0;
     char faultId[32]={},description[64]={},mode[24]={},feedback[40]={};
@@ -176,7 +176,7 @@ public:
         copy(v.heading,sizeof(v.heading),s.wifi?"SPA WATER":"NO WI-FI");   // offline stays visible
         if(s.valid&&isfinite(s.water))snprintf(v.large,sizeof(v.large),"%.1f C",s.water);else copy(v.large,sizeof(v.large),"--.- C");
         snprintf(v.row[0],sizeof(v.row[0]),"Target %.1f C",s.target);
-        copy(v.row[1],sizeof(v.row[1]),s.heatInhibited?(s.logicalHeat?"Demand: blocked":"HEAT INHIBITED"):(s.logicalHeat?"Heating":"Heat idle"));
+        copy(v.row[1],sizeof(v.row[1]),s.heatInhibited?(s.logicalHeat?"Demand: blocked":"HEAT INHIBITED"):(s.logicalHeat?"Heating":s.heatCall?"Heater check":"Heat idle"));
         // Rotating pages, most important first. V0.9: priming countdown, reading age.
         char a[32],b[32];   // addPage() trims to 16 characters
         if(s.primingS>=0){snprintf(a,sizeof(a),"Priming %d:%02d",s.primingS/60,s.primingS%60);addPage(v,a,"heater off");}

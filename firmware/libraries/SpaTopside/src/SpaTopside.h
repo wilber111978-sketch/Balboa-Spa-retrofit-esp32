@@ -105,7 +105,7 @@ static topside::State topsideState(){
         uint32_t(millis()-tempA.lastUpdateMs)<=SENSOR_STALE_MS&&uint32_t(millis()-tempB.lastUpdateMs)<=SENSOR_STALE_MS&&isfinite(lastCirculatingWaterC);s.wifi=WiFi.status()==WL_CONNECTED;
     s.ageMin=circulatingWaterValid?int((millis()-lastCirculatingWaterMs)/60000UL):-1;
     s.primingS=primingActive?int((primingUntilMs-millis())/1000UL):-1;
-    s.service=serviceMode;s.fault=(uint16_t)spa.fault;s.logicalHeat=spa.heaterSSR;
+    s.service=serviceMode;s.fault=(uint16_t)spa.fault;s.logicalHeat=spa.heaterSSR;s.heatCall=spa.thermostatHeating;
     s.pump=spa.actualPump==PumpMode::HIGH_SPEED?2:spa.actualPump==PumpMode::LOW_SPEED?1:0;
     // Display only. The main controller decides heater permission.
     s.heatInhibited=!LIVE_M7_PROFILE_FITTED||heaterRestartHold;

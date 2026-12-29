@@ -428,5 +428,15 @@ per read are sorted and the middle half averaged. The dr check itself is unchang
 at once: a 3 s hold was tried and made sim F02/F04 (real flow loss) miss the trip. Sim Y11 replays
 the 27 Dec dip-then-spike (fails on V0.9.4u, passes now); baseline main-ema feeds the step twice.
 
+**Wake heats to the setpoint; 0.5 C band while in use; IDLE not LOCKED (V0.9.4w):** 29 Dec 2026 the
+spa was woken at 37.7 C with a 38.5 C setpoint and stood by, because Ready restarted heat only at
+1 C below the setpoint. Now: a wake heats whenever the water is below the setpoint (0.1 C allowance
+for probe wobble) until the setpoint is first reached; while in use (Ready) the restart band is
+0.5 C (was 1.0); the solar-window top-up keeps 1.0 C and standby 3.0 C (`heatBandC()`). The API adds
+heater.call, heater.band_c, heater.wake_topup and m7.phase. Home: the Heater tile reads LOCKED only
+for Service Mode, a fault or the restart hold, otherwise ON / TESTING / IDLE; the M7 tile reads
+IDLE / TESTING / OK / FAULT; "Standing by" says the restart temperature. Topside shows "Heater
+check" while the test runs. Sim L20 (fails on V0.9.4v), web test added.
+
 Router note from commissioning: the RT-AC88U's 2.4 GHz *Group Key Rotation Interval* (3600 s)
 silently stopped multicast/mDNS reaching clients, which blocked Matter discovery. Set it to 0.

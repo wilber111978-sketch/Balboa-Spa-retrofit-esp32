@@ -59,6 +59,12 @@ void defineScenarios(){
   {AT(1, heatManual(38)), AT(60, cmd("high"))},
   []{return expect(cleanInv(),F("jets on HIGH during qualification: %s; heater on %.1fs", inv().c_str(), M.heaterOn));}});
 #else
+ // V0.9.4w (29 Dec): woken at 37.7 C with a 38.5 C setpoint the spa stood by, because Ready only
+ // restarted heat 1 C below the setpoint. A wake now heats straight up to the setpoint.
+ S.push_back({"L20-wake-just-below-setpoint-heats-up", 60*MIN_, 0.1, []{P.Ttub=37.7;P.heaterW=1500;},
+  {AT(1, (cmd("heatmode manual"), cmd("setpoint 38.5"))), AT(60, cmd("wake"))},
+  []{return expect(M.livePassed&&!M.firstFaultCode&&M.maxTub>=38.3,
+     F("woken at 37.7: passed=%d at %.0fs; max %.2f; faults %d", M.livePassed, M.livePassT, M.maxTub, M.firstFaultCode));}});
  S.push_back({"L05-normal-heating-after-pass", 4*H_, 0.1, []{P.Ttub=34;P.heaterW=1500;},
   {AT(1, heatManual(38))},
   []{return expect(cleanInv()&&M.livePassed&&!M.firstFaultCode&&M.maxTub>=37.85&&M.maxTub<38.6,

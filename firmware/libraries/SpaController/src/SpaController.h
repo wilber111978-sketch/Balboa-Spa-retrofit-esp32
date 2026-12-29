@@ -471,7 +471,11 @@ static constexpr uint32_t JETS_TIMEOUT_MS = 20UL * 60UL * 1000UL;
 static constexpr uint32_t FILTER_CLEAN_SEC = 56UL * 3600UL;
 static constexpr uint32_t FILTER_CLEAN_AGE_DAYS = 14UL;
 static constexpr float STANDBY_HYSTERESIS_C = 3.0f;
-static constexpr float READY_HYSTERESIS_C = 1.0f;
+static constexpr float READY_HYSTERESIS_C = 1.0f;    // solar-window top-up band
+// V0.9.4w (29 Dec 2026): while someone is using the spa (Ready) hold within 0.5 C, and a wake
+// heats straight up to the setpoint instead of waiting for the water to fall below the band.
+static constexpr float IN_USE_HYSTERESIS_C = 0.5f;
+static constexpr float WAKE_TOPUP_BAND_C = 0.1f;   // "below target", with 0.1 C for probe wobble
 
 // ============================================================
 // V0.9 CONTROL ADDITIONS - constants
@@ -558,6 +562,7 @@ bool readyMode = false, jetsRunningPreviously = false;
 // V0.9.4: heatMode 3 = Solar only (no overnight pump or heating). An explicit wake ("ready":
 // Google Home Wake, dashboard Wake) heats to the setpoint in either solar mode until Ready ends.
 bool wakeHeat = false;
+bool wakeTopUp = false;   // V0.9.4w: set by wake, cleared when the setpoint is first reached
 uint32_t lastHeaterOnMs = 0;
 static constexpr uint32_t WAKE_HEATER_GRACE_MS = 15UL * 60UL * 1000UL;   // gaps between heater pulses
 inline bool solarMode() { return heatMode == 1 || heatMode == 3; }
@@ -860,6 +865,14 @@ bool solarWindowTopUp() {
     int day = 0, minute = 0;
     return spaClock(day, minute) && solarStart != solarEnd && solarWindowOpen(minute);
 }
+// V0.9.4w: how far below the target the water may fall before heating starts.
+float heatBandC(bool floorOnly) {
+    if (floorOnly) return ECONOMY_FLOOR_HYST_C;
+    if (wakeHeat && wakeTopUp) return WAKE_TOPUP_BAND_C;
+    if (readyMode) return IN_USE_HYSTERESIS_C;
+    if (solarWindowTopUp()) return READY_HYSTERESIS_C;
+    return STANDBY_HYSTERESIS_C;
+}
 
 bool transientSensorFault(FaultCode c) {
     return c == FaultCode::TEMP_A_OPEN || c == FaultCode::TEMP_A_SHORT || c == FaultCode::TEMP_B_OPEN ||
@@ -931,7 +944,7 @@ void processCombinedCirculation() {
         lastInteractionMs = now;
     if (readyMode && now - lastInteractionMs >= READY_TIMEOUT_MS)
         readyMode = false;
-    if (!readyMode && wakeHeat) { wakeHeat = false; logEvent("WAKE ENDED"); }
+    if (!readyMode && wakeHeat) { wakeHeat = false; wakeTopUp = false; logEvent("WAKE ENDED"); }
 
     // After-use clock counts ONLY actual LOW circulation. Jets or fault pause it.
     uint32_t elapsedAfter = now - lastAfterUseTickMs;
@@ -1009,11 +1022,10 @@ void processCombinedCirculation() {
 
     // Demand is computed only from a validated reading; it never grants
     // heater permission. Existing heater safety state machine still gates CH1/3.
-    float restartAt = config.setpointC -
-        (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+    float restartAt = config.setpointC - heatBandC(false);
     if (heatingAvailable && isfinite(w)) {
         if (w <= restartAt) heatPumpNeeded = true;
-        if (w >= config.setpointC) heatPumpNeeded = false;
+        if (w >= config.setpointC) { heatPumpNeeded = false; wakeTopUp = false; }
     } else if (!heatingAvailable || !spa.heaterSSR) heatPumpNeeded = false;
     if (!heatingAvailable) heatPumpNeeded = false;
 
@@ -2032,9 +2044,9 @@ static void processLiveM7()
     int day = 0, minute = 0;
     const bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(day, minute) && solarWindowOpen(minute));
     const float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
-    const float hysteresis = floorOnly ? ECONOMY_FLOOR_HYST_C :
-        (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+    const float hysteresis = heatBandC(floorOnly);
     const bool callBefore = spa.thermostatHeating;
+    if (isfinite(waterC) && waterC >= target && !floorOnly) wakeTopUp = false;
     if (!permitted || !isfinite(waterC) || waterC >= target)
         spa.thermostatHeating = false;
     else if (waterC <= target - hysteresis)
@@ -2158,7 +2170,8 @@ void processHeater()
     int dayKey = 0, minuteOfDay = 0;
     bool floorOnly = heatMode == 1 && !wakeHeat && !(spaClock(dayKey, minuteOfDay) && solarWindowOpen(minuteOfDay));
     float target = floorOnly ? fmin(ECONOMY_FLOOR_C, config.setpointC) : config.setpointC;
-    float band = floorOnly ? ECONOMY_FLOOR_HYST_C : (readyMode || solarWindowTopUp() ? READY_HYSTERESIS_C : STANDBY_HYSTERESIS_C);
+    float band = heatBandC(floorOnly);
+    if (t >= target && !floorOnly) wakeTopUp = false;
     if (t >= target)
         spa.thermostatHeating = false;
     else if (t <= target - band && fmax(tempA.filteredC, tempB.filteredC) < USER_MAX_SETPOINT_C)
@@ -2540,7 +2553,7 @@ String executeCommand(String line) {
 #endif
     else if (cmd == "ready") noteInteraction();
     else if (cmd == "wake") {   // V0.9.4: Ready plus heat to the setpoint now, in either solar mode
-        noteInteraction(); if (!wakeHeat) { wakeHeat = true; logEvent("WAKE: heating to setpoint"); } }
+        noteInteraction(); wakeTopUp = true; if (!wakeHeat) { wakeHeat = true; logEvent("WAKE: heating to setpoint"); } }
     else if (cmd == "standby") { readyMode = false; wakeHeat = false; }
     else if (cmd == "afteruse") {noteInteraction(); afterUseRemainingMs = AFTER_USE_SEC * 1000UL; saveRuntime();}
     else if (cmd == "filtercleaned" && value == "confirm") {

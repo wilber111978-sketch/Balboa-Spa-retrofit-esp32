@@ -43,3 +43,13 @@ test('V0.9.4q Home says when the spa will not heat, with the action', async () =
   assert.equal(heatBlockBanners({...base, state:{...base.state, fault:{active:true}}}), '', 'an active fault already has its own banner');
   assert.equal(heatBlockBanners({...base, offline:true}), '');
 });
+test('V0.9.4w: waiting inside the heat band reads IDLE with the restart temperature, not LOCKED',()=>{
+  const s=liveState();s.temperature.water_c=37.7;s.temperature.target_c=38.5;s.mode.service=false;s.fault.active=false;
+  s.heater={...s.heater,ssr_command:false,allowed:false,call:false,band_c:0.5,aim_c:38.5,restart_hold:false};s.m7={...s.m7,status:'CHECK',phase:'IDLE'};
+  let html=renderPage({live:true,state:s,updated:Date.now(),page:'home',events:[],capabilities:caps});
+  assert.match(html,/<span>Heater<\/span><strong>IDLE<\/strong>/);assert.match(html,/<span>M7 Flow<\/span><strong>IDLE<\/strong>/);assert.match(html,/heats below 38\.0°C/);
+  s.heater.call=true;s.m7.phase='TESTING';html=renderPage({live:true,state:s,updated:Date.now(),page:'home',events:[],capabilities:caps});
+  assert.match(html,/<span>Heater<\/span><strong>TESTING<\/strong>/);
+  s.heater.restart_hold=true;html=renderPage({live:true,state:s,updated:Date.now(),page:'home',events:[],capabilities:caps});
+  assert.match(html,/<span>Heater<\/span><strong>LOCKED<\/strong>/);
+});
